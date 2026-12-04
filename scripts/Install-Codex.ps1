@@ -11,16 +11,41 @@ Uses existing credentials, process environment, or prompts on first setup.
 #>
 [CmdletBinding()]
 param(
-    [string]$InstallRoot = (Join-Path $env:LOCALAPPDATA 'TaigaMCP')
+    [string]$InstallRoot = (Join-Path $env:LOCALAPPDATA 'TaigaMCP'),
+    [switch]$SkillsOnly
 )
 
 $ErrorActionPreference = 'Stop'
 if ($env:OS -ne 'Windows_NT') { throw 'This script supports Windows only.' }
 $PSNativeCommandArgumentPassing = 'Standard'
-Get-Command dotnet, codex -ErrorAction Stop | Out-Null
 $repoRoot = Split-Path $PSScriptRoot -Parent
-$InstallRoot = [IO.Path]::GetFullPath($InstallRoot)
 $codexDirectory = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
+
+function Install-CodexSkills {
+    param(
+        [Parameter(Mandatory)] [string]$RepositoryRoot,
+        [Parameter(Mandatory)] [string]$CodexDirectory,
+        [Parameter(Mandatory)] [string]$UserProfile
+    )
+
+    foreach ($name in @('taiga-backlog-publisher', 'taiga-story-loop-lite')) {
+        $destination = Join-Path $CodexDirectory "skills\$name"
+        if (-not (Test-Path -LiteralPath $destination)) {
+            $destination = Join-Path $UserProfile ".agents\skills\$name"
+        }
+        New-Item -ItemType Directory -Force -Path $destination | Out-Null
+        Copy-Item -Path (Join-Path $RepositoryRoot ".agents\skills\$name\*") -Destination $destination -Recurse -Force
+    }
+}
+
+if ($SkillsOnly) {
+    Install-CodexSkills -RepositoryRoot $repoRoot -CodexDirectory $codexDirectory -UserProfile $env:USERPROFILE
+    Write-Host 'Updated both Codex skills. Restart Codex and open a new chat.'
+    return
+}
+
+Get-Command dotnet, codex -ErrorAction Stop | Out-Null
+$InstallRoot = [IO.Path]::GetFullPath($InstallRoot)
 $configPath = Join-Path $codexDirectory 'config.toml'
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
 $releasePath = Join-Path $InstallRoot "releases\$stamp"
@@ -74,14 +99,7 @@ finally { Pop-Location }
 $executable = Join-Path $releasePath 'TaigaMCP.exe'
 if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) { throw 'Published TaigaMCP.exe was not found.' }
 
-foreach ($name in @('taiga-backlog-publisher', 'taiga-story-loop-lite')) {
-    $destination = Join-Path $codexDirectory "skills\$name"
-    if (-not (Test-Path -LiteralPath $destination)) {
-        $destination = Join-Path $env:USERPROFILE ".agents\skills\$name"
-    }
-    New-Item -ItemType Directory -Force -Path $destination | Out-Null
-    Copy-Item -Path (Join-Path $repoRoot ".agents\skills\$name\*") -Destination $destination -Recurse -Force
-}
+Install-CodexSkills -RepositoryRoot $repoRoot -CodexDirectory $codexDirectory -UserProfile $env:USERPROFILE
 if (Test-Path -LiteralPath $configPath) {
     Copy-Item -LiteralPath $configPath -Destination "$configPath.backup-$stamp"
 }

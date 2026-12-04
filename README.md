@@ -86,6 +86,19 @@ pwsh -File .\scripts\Install-Codex.ps1 -InstallRoot C:\Tools\TaigaMCP
 Pull your desired repository version before running the script; it publishes
 the current checkout without changing branches or pulling updates.
 
+### Update Codex skills only
+
+After pulling repository changes, update the complete bundled skill folders
+without rebuilding or reconfiguring the Taiga MCP server:
+
+```powershell
+git pull
+pwsh -File .\scripts\Install-Codex.ps1 -SkillsOnly
+```
+
+Restart Codex and open a new conversation to load the updated instructions.
+Use the full installer above when you need to publish or register the server.
+
 ### Manual setup or other MCP clients
 
 Follow the [quickstart](docs/taiga_mcp_quickstart.md) to publish an executable,
