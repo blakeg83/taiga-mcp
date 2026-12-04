@@ -68,10 +68,10 @@ the repository, and creates the story branch and shared worktree. It creates
 exactly two new persistent conversations using
 `mcp__codex_app__create_thread`, named and configured as follows:
 
-- `User Story #<ref> Implementer`: GPT 5.6 Luna, xhigh reasoning;
-  pass `model: "gpt-5.6-luna"` and `thinking: "xhigh"`.
-- `User Story #<ref> Reviewer`: GPT 6.1 Sol, Medium reasoning;
-  pass `model: "gpt-6.1-sol"` and `thinking: "medium"`.
+- `User Story #<ref> Implementer`: GPT 6 Luna, xhigh reasoning;
+  pass `model: "gpt-6-luna"` and `thinking: "xhigh"`.
+- `User Story #<ref> Reviewer`: GPT 6.2 Sol, medium reasoning;
+  pass `model: "gpt-6.2-sol"` and `thinking: "medium"`.
 
 Pass these model and reasoning settings explicitly in each creation call; do
 not inherit defaults or rely on role-prompt text to configure them. If creation
