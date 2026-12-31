@@ -155,7 +155,7 @@ public sealed class UserStoryEstimateTests
     [Fact]
     public async Task SetUserStoryEstimatesAsync_ReportsMalformedSuccessAsPotentiallyApplied()
     {
-        var handler = CreateEstimateHandler("{\"id\":102,\"version\":8,\"points\":{\"bad\":21}}");
+        var handler = CreateEstimateHandler("""{"id":102,"project":123,"status":7,"version":8,"points":{"bad":21}}""");
         var (http, auth) = TaigaTestClient.Create(handler);
         using (http)
         {
@@ -167,14 +167,15 @@ public sealed class UserStoryEstimateTests
             Assert.Contains("may already have applied", exception.Message);
             Assert.Contains("role id", exception.Message, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("bad", exception.Message);
+            Assert.Equal(2, handler.Requests.Count);
             Assert.Single(handler.Requests, request => request.Method == HttpMethod.Patch);
         }
     }
 
     [Theory]
-    [InlineData("missing", "{\"id\":102,\"version\":8}")]
-    [InlineData("null", "{\"id\":102,\"version\":8,\"points\":null}")]
-    [InlineData("mismatched-id", "{\"id\":103,\"version\":8,\"points\":{\"7\":21}}")]
+    [InlineData("missing", """{"id":102,"project":123,"status":7,"version":8}""")]
+    [InlineData("null", """{"id":102,"project":123,"status":7,"version":8,"points":null}""")]
+    [InlineData("mismatched-id", """{"id":103,"project":123,"status":7,"version":8,"points":{"7":21}}""")]
     public async Task SetUserStoryEstimatesAsync_RejectsUnreliableAuthoritativeSuccess(
         string scenario,
         string response)
@@ -193,6 +194,7 @@ public sealed class UserStoryEstimateTests
                 scenario == "mismatched-id" ? "identity" : "points",
                 exception.Message,
                 StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(2, handler.Requests.Count);
             Assert.Single(handler.Requests, request => request.Method == HttpMethod.Patch);
         }
     }

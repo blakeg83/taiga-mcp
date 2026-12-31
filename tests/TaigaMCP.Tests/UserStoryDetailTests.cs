@@ -9,6 +9,90 @@ namespace TaigaMCP.Tests;
 
 public sealed class UserStoryDetailTests
 {
+    public static IEnumerable<object[]> EnrichmentCases()
+    {
+        foreach (var operation in new[] { "detail", "create", "update", "estimate" })
+        foreach (var scenario in new[] { "inline", "fallback", "unavailable", "no-project", "failure", "cancel" })
+            yield return [operation, scenario];
+    }
+
+    [Theory]
+    [MemberData(nameof(EnrichmentCases))]
+    public async Task EnrichmentPreservesStoryAndNeverRepeatsOperation(string operation, string scenario)
+    {
+        var method = operation switch
+        {
+            "detail" => HttpMethod.Get,
+            "create" => HttpMethod.Post,
+            _ => HttpMethod.Patch
+        };
+        var path = operation == "create" ? "/api/v1/userstories" : "/api/v1/userstories/102";
+        var body = JsonSerializer.Serialize(new
+        {
+            id = 102,
+            project = scenario == "no-project" ? (int?)null : 123,
+            status = 7,
+            status_extra_info = scenario == "inline" ? new { name = "Inline" } : null,
+            version = 8,
+            points = new Dictionary<string, int> { ["7"] = 21 },
+            total_points = 5
+        });
+        using var cancellation = new CancellationTokenSource();
+        var handler = new FakeHttpMessageHandler().AddJsonRoute(method, path, body);
+        const string statuses = "/api/v1/userstory-statuses";
+        if (scenario == "cancel")
+            handler.AddRoute(HttpMethod.Get, statuses, _ =>
+            {
+                cancellation.Cancel();
+                throw new OperationCanceledException(cancellation.Token);
+            });
+        else if (scenario == "failure")
+            handler.AddJsonRoute(HttpMethod.Get, statuses, """{"detail":"secret"}""", HttpStatusCode.Forbidden);
+        else
+            handler.AddJsonRoute(HttpMethod.Get, statuses, scenario == "unavailable" ? "[]" : """[{"id":7,"name":"Loaded"}]""");
+
+        var (http, auth) = TaigaTestClient.Create(handler);
+        using (http)
+        {
+            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var token = cancellation.Token;
+            Task<Models.UserStoryDetailDto> RunAsync() => operation switch
+            {
+                "detail" => api.GetUserStoryAsync(102, token),
+                "create" => api.CreateUserStoryAsync(123, "Story", cancellationToken: token),
+                "update" => api.UpdateUserStoryAsync(102, 7, subject: "Story", cancellationToken: token),
+                "estimate" => api.SetUserStoryEstimatesAsync(102, 7, [new() { RoleId = 7, PointId = 21 }], token),
+                _ => throw new ArgumentOutOfRangeException(nameof(operation))
+            };
+
+            if (scenario is "failure" or "cancel")
+            {
+                Exception error = scenario == "cancel"
+                    ? await Assert.ThrowsAnyAsync<OperationCanceledException>(RunAsync)
+                    : await Assert.ThrowsAsync<TaigaRequestException>(RunAsync);
+                Assert.Equal(operation != "detail", error.Message.Contains("may already have applied"));
+                Assert.DoesNotContain("secret", error.Message);
+                if (error is OperationCanceledException cancelled)
+                    Assert.Equal(token, cancelled.CancellationToken);
+                else
+                    Assert.Contains("403", error.Message);
+            }
+            else
+            {
+                var story = await RunAsync();
+                Assert.Equal(7, story.StatusId);
+                Assert.Equal(scenario switch { "inline" => "Inline", "fallback" => "Loaded", _ => null }, story.Status);
+                Assert.Equal(21, story.Points![7]);
+                Assert.Equal(5, story.TotalPoints);
+            }
+
+            var expected = new List<string> { "POST /api/v1/auth", $"{method} {path}" };
+            if (scenario is not ("inline" or "no-project"))
+                expected.Add($"GET {statuses}?project=123");
+            Assert.Equal(expected, handler.Requests.Select(r => $"{r.Method} {r.Uri.PathAndQuery}"));
+        }
+    }
+
     [Fact]
     public async Task GetUserStoryAsync_MapsDetailFieldsAndRelationshipsWithoutExtraReads()
     {
