@@ -52,6 +52,20 @@ public sealed class UserStoryUpdateTests
     }
 
     [Fact]
+    public async Task UpdateUserStoryAsync_UnassignsWithoutChangingSprint()
+    {
+        var handler = CreateUpdateHandler();
+        using var fixture = TaigaTestClient.Create(handler);
+        await new UserStoryApi(fixture.Transport).UpdateUserStoryAsync(102, 7, clearFields: ["assigned_to"]);
+
+        var patch = Assert.Single(handler.Requests, request => request.Method == HttpMethod.Patch);
+        using var body = JsonDocument.Parse(patch.Body);
+        AssertPatchProperties(body.RootElement, ["assigned_to", "version"]);
+        Assert.Equal(JsonValueKind.Null, body.RootElement.GetProperty("assigned_to").ValueKind);
+        Assert.Equal(7, body.RootElement.GetProperty("version").GetInt32());
+    }
+
+    [Fact]
     public async Task UpdateUserStoryAsync_MapsMilestoneAndSupportsExplicitSprintRemoval()
     {
         var setHandler = CreateUpdateHandler();
@@ -64,6 +78,7 @@ public sealed class UserStoryUpdateTests
             using var setBody = JsonDocument.Parse(setPatch.Body);
             AssertPatchProperties(setBody.RootElement, ["milestone", "version"]);
             Assert.Equal(55, setBody.RootElement.GetProperty("milestone").GetInt32());
+            Assert.Equal(7, setBody.RootElement.GetProperty("version").GetInt32());
         }
 
         var clearHandler = CreateUpdateHandler();
@@ -76,6 +91,7 @@ public sealed class UserStoryUpdateTests
             using var clearBody = JsonDocument.Parse(clearPatch.Body);
             AssertPatchProperties(clearBody.RootElement, ["milestone", "version"]);
             Assert.Equal(JsonValueKind.Null, clearBody.RootElement.GetProperty("milestone").ValueKind);
+            Assert.Equal(7, clearBody.RootElement.GetProperty("version").GetInt32());
         }
     }
 
@@ -91,6 +107,7 @@ public sealed class UserStoryUpdateTests
             var patch = Assert.Single(handler.Requests, request => request.Method == HttpMethod.Patch);
             using var body = JsonDocument.Parse(patch.Body);
             AssertPatchProperties(body.RootElement, ["description", "tags", "version"]);
+            Assert.Equal(7, body.RootElement.GetProperty("version").GetInt32());
             Assert.Equal(string.Empty, body.RootElement.GetProperty("description").GetString());
             Assert.Empty(body.RootElement.GetProperty("tags").EnumerateArray());
         }
@@ -109,6 +126,7 @@ public sealed class UserStoryUpdateTests
             using var body = JsonDocument.Parse(patch.Body);
             AssertPatchProperties(body.RootElement, ["comment", "version"]);
             Assert.Equal("Returned to backlog.", body.RootElement.GetProperty("comment").GetString());
+            Assert.Equal(7, body.RootElement.GetProperty("version").GetInt32());
         }
     }
 

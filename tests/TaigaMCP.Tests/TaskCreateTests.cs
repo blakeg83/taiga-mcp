@@ -33,7 +33,24 @@ public sealed class TaskCreateTests
             Assert.Equal(
                 new[] { "project", "subject" },
                 body.RootElement.EnumerateObject().Select(property => property.Name).ToArray());
+            Assert.Equal(12, body.RootElement.GetProperty("project").GetInt32());
+            Assert.Equal("Capture deployment checklist", body.RootElement.GetProperty("subject").GetString());
         }
+    }
+
+    [Fact]
+    public async Task CreateTaskAsync_StandaloneSprintOmitsStory()
+    {
+        var handler = new FakeHttpMessageHandler()
+            .AddJsonRoute(HttpMethod.Post, "/api/v1/tasks", TaskCreateFixtures.CreatedTask, HttpStatusCode.Created);
+        using var fixture = TaigaTestClient.Create(handler);
+        await NewApi(fixture.Transport).CreateTaskAsync(12, "Prepare release notes", milestoneId: 55);
+
+        var post = Assert.Single(handler.Requests, r => r.Uri.AbsolutePath == "/api/v1/tasks");
+        Assert.Equal(HttpMethod.Post, post.Method);
+        using var body = JsonDocument.Parse(post.Body);
+        Assert.True(JsonElement.DeepEquals(JsonSerializer.Deserialize<JsonElement>(
+            """{"project":12,"subject":"Prepare release notes","milestone":55}"""), body.RootElement));
     }
 
     [Fact]
@@ -61,6 +78,8 @@ public sealed class TaskCreateTests
                 new[] { "assigned_to", "description", "milestone", "project", "status", "subject", "tags" },
                 body.RootElement.EnumerateObject().Select(property => property.Name).OrderBy(name => name, StringComparer.Ordinal));
             Assert.Equal(55, body.RootElement.GetProperty("milestone").GetInt32());
+            Assert.Equal(11, body.RootElement.GetProperty("status").GetInt32());
+            Assert.Equal(42, body.RootElement.GetProperty("assigned_to").GetInt32());
             Assert.Equal("  **Acceptance:** preserve Markdown and Unicode — ✓  ", body.RootElement.GetProperty("description").GetString());
             Assert.Equal(new[] { "search" }, body.RootElement.GetProperty("tags").EnumerateArray().Select(tag => tag.GetString()));
         }
