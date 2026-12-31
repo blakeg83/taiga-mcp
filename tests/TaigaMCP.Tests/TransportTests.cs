@@ -96,7 +96,7 @@ public sealed class TransportTests
     public async Task UpdateIssueAsync_EnrichmentFails_ReportsAppliedWriteWithoutRetry()
     {
         var handler = new FakeHttpMessageHandler()
-            .AddJsonRoute(HttpMethod.Patch, "/api/v1/issues/42", "{\"id\":42,\"project\":123}")
+            .AddJsonRoute(HttpMethod.Patch, "/api/v1/issues/42", """{"id":42,"project":123,"version":4}""")
             .AddJsonRoute(HttpMethod.Get, "/api/v1/issue-statuses", "{}", HttpStatusCode.Forbidden);
         var (http, auth) = TaigaTestClient.Create(handler);
         using (http)
@@ -105,6 +105,7 @@ public sealed class TransportTests
             var api = new IssueApi(transport, new IssueMetadataCache(transport));
             var error = await Assert.ThrowsAsync<TaigaRequestException>(() => api.UpdateIssueAsync(42, 3, subject: "Change"));
             Assert.Contains("may already have applied", error.Message);
+            Assert.Equal("/api/v1/issue-statuses?project=123", Assert.Single(handler.Requests, r => r.Method == HttpMethod.Get).Uri.PathAndQuery);
             Assert.Single(handler.Requests, request => request.Method == HttpMethod.Patch);
         }
     }

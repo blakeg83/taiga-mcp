@@ -30,6 +30,7 @@ public sealed class IssueListTests
             using var document = JsonDocument.Parse(result);
             Assert.Equal(JsonValueKind.Array, document.RootElement.ValueKind);
             Assert.Equal(42, document.RootElement[0].GetProperty("id").GetInt32());
+            Assert.Equal(0, document.RootElement[0].GetProperty("version").GetInt32());
             var request = Assert.Single(handler.Requests, item => item.Uri.AbsolutePath.EndsWith("/issues"));
             Assert.Equal("?project=123&page=2&status__is_closed=false", request.Uri.Query);
         }

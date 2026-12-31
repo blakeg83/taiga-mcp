@@ -146,11 +146,14 @@ public sealed class IssueUpdateTests
         }
     }
 
-    [Fact]
-    public async Task UpdateIssueAsync_MalformedSuccessResponseReportsUncertaintyWithoutRetry()
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("""{"id":42,"ref":7}""")]
+    [InlineData("""{"id":42,"project":123,"version":null}""")]
+    public async Task UpdateIssueAsync_MalformedSuccessResponseReportsUncertaintyWithoutRetry(string body)
     {
         var handler = new FakeHttpMessageHandler()
-            .AddTextRoute(HttpMethod.Patch, "/api/v1/issues/42", "not json");
+            .AddTextRoute(HttpMethod.Patch, "/api/v1/issues/42", body);
         var (http, auth) = TaigaTestClient.Create(handler);
         using (http)
         {
@@ -161,6 +164,7 @@ public sealed class IssueUpdateTests
                 api.UpdateIssueAsync(42, version: 7, status: 1));
 
             Assert.Contains("may already have applied", exception.Message);
+            Assert.Equal(2, handler.Requests.Count);
             Assert.Single(handler.Requests, request => request.Method == HttpMethod.Patch);
         }
     }
