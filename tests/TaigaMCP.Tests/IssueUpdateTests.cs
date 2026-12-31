@@ -52,10 +52,35 @@ public sealed class IssueUpdateTests
         }
     }
 
+    [Fact]
+    public async Task UpdateIssueAsync_DuplicateClearsRemainExplicitAtVersionZero()
+    {
+        var handler = CreateUpdateHandler(null);
+        var (http, auth) = TaigaTestClient.Create(handler);
+        using (http)
+        {
+            var transport = new TaigaTransport(new TestHttpClientFactory(handler), auth);
+            var api = new IssueApi(transport, new IssueMetadataCache(transport));
+            await api.UpdateIssueAsync(42, 0, description: "", tags: [],
+                clearFields: ["assigned_to", "assigned_to"]);
+
+            var patch = Assert.Single(handler.Requests, request => request.Method == HttpMethod.Patch);
+            using var body = JsonDocument.Parse(patch.Body);
+            var expected = JsonSerializer.Deserialize<JsonElement>(
+                """{"version":0,"description":"","tags":[],"assigned_to":null}""");
+            Assert.True(JsonElement.DeepEquals(expected, body.RootElement));
+        }
+    }
+
     [Theory]
+    [InlineData("wrong-case")]
+    [InlineData("milestone")]
+    [InlineData("no-change")]
+    [InlineData("version")]
+    [InlineData("blank-comment")]
     [InlineData("unknown")]
     [InlineData("conflict")]
-    public async Task UpdateIssueAsync_RejectsInvalidClearFieldsBeforeHttp(string scenario)
+    public async Task UpdateIssueAsync_RejectsInvalidInputsBeforeHttp(string scenario)
     {
         var handler = new FakeHttpMessageHandler();
         var (http, auth) = TaigaTestClient.Create(handler);
@@ -66,13 +91,19 @@ public sealed class IssueUpdateTests
 
             var exception = await Assert.ThrowsAsync<ArgumentException>(() => scenario switch
             {
+                "wrong-case" => api.UpdateIssueAsync(42, 0, clearFields: ["Assigned_To"]),
+                "milestone" => api.UpdateIssueAsync(42, 0, clearFields: ["milestone"]),
+                "no-change" => api.UpdateIssueAsync(42, 0),
+                "version" => api.UpdateIssueAsync(42, -1, clearFields: ["assigned_to"]),
+                "blank-comment" => api.UpdateIssueAsync(42, 0, comment: "  "),
                 "unknown" => api.UpdateIssueAsync(42, version: 7, clearFields: ["description"]),
                 "conflict" => api.UpdateIssueAsync(42, version: 7, assigned_to: 99, clearFields: ["assigned_to"]),
                 _ => throw new InvalidOperationException()
             });
 
-            Assert.Contains(scenario == "unknown" ? "unsupported" : "set and cleared", exception.Message, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain(handler.Requests, request => request.Uri.AbsolutePath.EndsWith("/issues/42", StringComparison.Ordinal));
+            if (scenario is "unknown" or "conflict")
+                Assert.Contains(scenario == "unknown" ? "unsupported" : "set and cleared", exception.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Empty(handler.Requests);
         }
     }
 

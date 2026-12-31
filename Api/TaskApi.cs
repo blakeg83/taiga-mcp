@@ -122,7 +122,7 @@ public sealed class TaskApi
         if (version < 0) throw new ArgumentException("version must be nonnegative.");
         if (subject is not null) InputValidation.Required(subject, nameof(subject));
 
-        var clearAssignedTo = ValidateClearFields(clearFields, assigned_to);
+        var clearAssignedTo = InputValidation.ClearFields(clearFields, assigned_to).ClearAssignedTo;
         if (subject is null && description is null && status is null && assigned_to is null &&
             tags is null && isBlocked is null && blockedNote is null && !clearAssignedTo &&
             string.IsNullOrWhiteSpace(comment))
@@ -269,25 +269,6 @@ public sealed class TaskApi
             (options.UserStoryId, nameof(options.UserStoryId)),
             (options.MilestoneId, nameof(options.MilestoneId)),
             (options.AssignedTo, nameof(options.AssignedTo)));
-    }
-
-    private static bool ValidateClearFields(string[]? clearFields, int? assignedTo)
-    {
-        if (clearFields is null) return false;
-
-        var clearAssignedTo = false;
-        foreach (var field in clearFields)
-        {
-            if (!string.Equals(field, "assigned_to", StringComparison.Ordinal))
-                throw new ArgumentException($"clearFields contains unsupported field '{field}'.");
-
-            clearAssignedTo = true;
-        }
-
-        if (clearAssignedTo && assignedTo.HasValue)
-            throw new ArgumentException("assigned_to cannot be set and cleared in the same update.");
-
-        return clearAssignedTo;
     }
 
     private static TaskStatusDto MapTaskStatus(JsonElement status)

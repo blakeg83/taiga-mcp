@@ -69,6 +69,25 @@ public sealed class EpicUpdateApiTests
         }
     }
 
+    [Fact]
+    public async Task UpdateEpicAsync_DuplicateClearsRemainExplicitAtVersionZero()
+    {
+        var handler = CreateUpdateHandler();
+        var (http, auth) = TaigaTestClient.Create(handler);
+        using (http)
+        {
+            var api = NewApi(handler, auth);
+            await api.UpdateEpicAsync(301, 0, description: "", tags: [],
+                clearFields: ["assigned_to", "assigned_to"]);
+
+            var patch = Assert.Single(handler.Requests, request => request.Method == HttpMethod.Patch);
+            using var body = JsonDocument.Parse(patch.Body);
+            var expected = JsonSerializer.Deserialize<JsonElement>(
+                """{"version":0,"description":"","tags":[],"assigned_to":null}""");
+            Assert.True(JsonElement.DeepEquals(expected, body.RootElement));
+        }
+    }
+
     [Theory]
     [InlineData("id")]
     [InlineData("version")]
@@ -76,6 +95,9 @@ public sealed class EpicUpdateApiTests
     [InlineData("assigned")]
     [InlineData("subject")]
     [InlineData("no-change")]
+    [InlineData("wrong-case")]
+    [InlineData("milestone")]
+    [InlineData("blank-comment")]
     [InlineData("unsupported-clear")]
     [InlineData("conflicting-clear")]
     public async Task UpdateEpicAsync_RejectsInvalidInputsBeforeHttp(string scenario)
@@ -94,12 +116,15 @@ public sealed class EpicUpdateApiTests
                 "assigned" => api.UpdateEpicAsync(301, 4, assigned_to: 0),
                 "subject" => api.UpdateEpicAsync(301, 4, subject: "  "),
                 "no-change" => api.UpdateEpicAsync(301, 4),
+                "wrong-case" => api.UpdateEpicAsync(301, 0, clearFields: ["Assigned_To"]),
+                "milestone" => api.UpdateEpicAsync(301, 0, clearFields: ["milestone"]),
+                "blank-comment" => api.UpdateEpicAsync(301, 0, comment: "  "),
                 "unsupported-clear" => api.UpdateEpicAsync(301, 4, clearFields: ["description"]),
                 "conflicting-clear" => api.UpdateEpicAsync(301, 4, assigned_to: 42, clearFields: ["assigned_to"]),
                 _ => throw new InvalidOperationException()
             });
 
-            Assert.DoesNotContain(handler.Requests, request => request.Method == HttpMethod.Patch);
+            Assert.Empty(handler.Requests);
         }
     }
 

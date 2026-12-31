@@ -151,7 +151,9 @@ public sealed class UserStoryApi
         if (version < 0) throw new ArgumentException("version must be nonnegative.");
         if (subject is not null) InputValidation.Required(subject, nameof(subject));
 
-        var (clearAssignedTo, clearMilestone) = ValidateClearFields(clearFields, assigned_to, milestoneId);
+        var (clearAssignedTo, clearMilestone) = InputValidation.ClearFields(clearFields, assigned_to, allowMilestone: true);
+        if (clearMilestone && milestoneId.HasValue)
+            throw new ArgumentException("milestone cannot be set and cleared in the same update.");
         if (subject is null && description is null && status is null && assigned_to is null && tags is null &&
             milestoneId is null && !clearAssignedTo && !clearMilestone && string.IsNullOrWhiteSpace(comment))
             throw new ArgumentException("An update requires a change or a nonblank comment.");
@@ -436,34 +438,6 @@ public sealed class UserStoryApi
 
         if (options.BacklogOnly && options.MilestoneId.HasValue)
             throw new ArgumentException("milestoneId cannot be combined with backlogOnly=true.");
-    }
-
-    private static (bool ClearAssignedTo, bool ClearMilestone) ValidateClearFields(
-        string[]? clearFields,
-        int? assignedTo,
-        int? milestoneId)
-    {
-        if (clearFields is null)
-            return (false, false);
-
-        var clearAssignedTo = false;
-        var clearMilestone = false;
-        foreach (var field in clearFields)
-        {
-            if (string.Equals(field, "assigned_to", StringComparison.Ordinal))
-                clearAssignedTo = true;
-            else if (string.Equals(field, "milestone", StringComparison.Ordinal))
-                clearMilestone = true;
-            else
-                throw new ArgumentException($"clearFields contains unsupported field '{field}'.");
-        }
-
-        if (clearAssignedTo && assignedTo.HasValue)
-            throw new ArgumentException("assigned_to cannot be set and cleared in the same update.");
-        if (clearMilestone && milestoneId.HasValue)
-            throw new ArgumentException("milestone cannot be set and cleared in the same update.");
-
-        return (clearAssignedTo, clearMilestone);
     }
 
     private static UserStoryDto MapUserStory(

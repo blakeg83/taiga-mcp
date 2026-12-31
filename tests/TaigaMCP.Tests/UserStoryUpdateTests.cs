@@ -117,6 +117,25 @@ public sealed class UserStoryUpdateTests
         }
     }
 
+    [Fact]
+    public async Task UpdateUserStoryAsync_DuplicateClearsRemainExplicitAtVersionZero()
+    {
+        var handler = CreateUpdateHandler();
+        var (http, auth) = TaigaTestClient.Create(handler);
+        using (http)
+        {
+            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            await api.UpdateUserStoryAsync(102, 0, description: "", tags: [],
+                clearFields: ["assigned_to", "assigned_to", "milestone", "milestone"]);
+
+            var patch = Assert.Single(handler.Requests, request => request.Method == HttpMethod.Patch);
+            using var body = JsonDocument.Parse(patch.Body);
+            var expected = JsonSerializer.Deserialize<JsonElement>(
+                """{"version":0,"description":"","tags":[],"assigned_to":null,"milestone":null}""");
+            Assert.True(JsonElement.DeepEquals(expected, body.RootElement));
+        }
+    }
+
     [Theory]
     [InlineData("id")]
     [InlineData("version")]
@@ -125,6 +144,10 @@ public sealed class UserStoryUpdateTests
     [InlineData("milestone")]
     [InlineData("subject")]
     [InlineData("no-change")]
+    [InlineData("wrong-case")]
+    [InlineData("milestone-conflict")]
+    [InlineData("milestone-case")]
+    [InlineData("blank-comment")]
     [InlineData("unsupported-clear")]
     [InlineData("conflicting-clear")]
     public async Task UpdateUserStoryAsync_RejectsInvalidInputsBeforeHttp(string scenario)
@@ -144,12 +167,16 @@ public sealed class UserStoryUpdateTests
                 "milestone" => api.UpdateUserStoryAsync(102, version: 7, milestoneId: 0),
                 "subject" => api.UpdateUserStoryAsync(102, version: 7, subject: "  "),
                 "no-change" => api.UpdateUserStoryAsync(102, version: 7),
+                "wrong-case" => api.UpdateUserStoryAsync(102, 0, clearFields: ["Assigned_To"]),
+                "milestone-conflict" => api.UpdateUserStoryAsync(102, 0, milestoneId: 1, clearFields: ["milestone"]),
+                "milestone-case" => api.UpdateUserStoryAsync(102, 0, clearFields: ["Milestone"]),
+                "blank-comment" => api.UpdateUserStoryAsync(102, 0, comment: "  "),
                 "unsupported-clear" => api.UpdateUserStoryAsync(102, version: 7, clearFields: ["description"]),
                 "conflicting-clear" => api.UpdateUserStoryAsync(102, version: 7, assigned_to: 42, clearFields: ["assigned_to"]),
                 _ => throw new InvalidOperationException()
             });
 
-            Assert.DoesNotContain(handler.Requests, request => request.Method == HttpMethod.Patch);
+            Assert.Empty(handler.Requests);
         }
     }
 

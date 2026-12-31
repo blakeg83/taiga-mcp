@@ -144,6 +144,25 @@ public sealed class TaskUpdateTests
         }
     }
 
+    [Fact]
+    public async Task UpdateTaskAsync_DuplicateClearsRemainExplicitAtVersionZero()
+    {
+        var handler = CreateUpdateHandler();
+        var (http, auth) = TaigaTestClient.Create(handler);
+        using (http)
+        {
+            var api = NewApi(handler, auth);
+            await api.UpdateTaskAsync(203, 0, description: "", tags: [],
+                clearFields: ["assigned_to", "assigned_to"]);
+
+            var patch = Assert.Single(handler.Requests, request => request.Method == HttpMethod.Patch);
+            using var body = JsonDocument.Parse(patch.Body);
+            var expected = JsonSerializer.Deserialize<JsonElement>(
+                """{"version":0,"description":"","tags":[],"assigned_to":null}""");
+            Assert.True(JsonElement.DeepEquals(expected, body.RootElement));
+        }
+    }
+
     [Theory]
     [InlineData("id")]
     [InlineData("version")]
@@ -152,6 +171,8 @@ public sealed class TaskUpdateTests
     [InlineData("subject")]
     [InlineData("empty")]
     [InlineData("blank-comment")]
+    [InlineData("wrong-case")]
+    [InlineData("milestone")]
     [InlineData("unsupported-clear")]
     [InlineData("conflicting-clear")]
     public async Task UpdateTaskAsync_RejectsInvalidInputsBeforeHttp(string scenario)
@@ -170,12 +191,14 @@ public sealed class TaskUpdateTests
                 "subject" => api.UpdateTaskAsync(203, 2, subject: " "),
                 "empty" => api.UpdateTaskAsync(203, 2),
                 "blank-comment" => api.UpdateTaskAsync(203, 2, comment: " "),
+                "wrong-case" => api.UpdateTaskAsync(203, 0, clearFields: ["Assigned_To"]),
+                "milestone" => api.UpdateTaskAsync(203, 0, clearFields: ["milestone"]),
                 "unsupported-clear" => api.UpdateTaskAsync(203, 2, clearFields: ["blocked_note"]),
                 "conflicting-clear" => api.UpdateTaskAsync(203, 2, assigned_to: 42, clearFields: ["assigned_to"]),
                 _ => throw new InvalidOperationException()
             });
 
-            Assert.DoesNotContain(handler.Requests, request => request.Method == HttpMethod.Patch);
+            Assert.Empty(handler.Requests);
         }
     }
 

@@ -104,7 +104,7 @@ public sealed class EpicApi
         InputValidation.Nonnegative(version, nameof(version));
         if (subject is not null) InputValidation.Required(subject, nameof(subject));
 
-        var clearAssignedTo = ValidateClearFields(clearFields, assigned_to);
+        var clearAssignedTo = InputValidation.ClearFields(clearFields, assigned_to).ClearAssignedTo;
         if (subject is null && description is null && status is null && assigned_to is null &&
             color is null && tags is null && !clearAssignedTo && string.IsNullOrWhiteSpace(comment))
             throw new ArgumentException("An update requires a change or a nonblank comment.");
@@ -664,24 +664,5 @@ public sealed class EpicApi
             throw new TaigaRequestException($"Taiga returned invalid epic {propertyName} data.");
 
         return value.GetString();
-    }
-
-    private static bool ValidateClearFields(string[]? clearFields, int? assignedTo)
-    {
-        if (clearFields is null) return false;
-
-        var clearAssignedTo = false;
-        foreach (var field in clearFields)
-        {
-            if (!string.Equals(field, "assigned_to", StringComparison.Ordinal))
-                throw new ArgumentException($"clearFields contains unsupported field '{field}'.");
-
-            clearAssignedTo = true;
-        }
-
-        if (clearAssignedTo && assignedTo.HasValue)
-            throw new ArgumentException("assigned_to cannot be set and cleared in the same update.");
-
-        return clearAssignedTo;
     }
 }
