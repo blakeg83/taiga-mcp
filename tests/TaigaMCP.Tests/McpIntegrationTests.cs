@@ -348,7 +348,14 @@ public sealed class McpIntegrationTests
 
         var detail = await Call("get_issue", new() { ["issueId"] = 42 });
         Assert.False(detail.IsError == true);
-        Assert.False(JsonSerializer.Deserialize<JsonElement>(GetText(detail)).GetProperty("issue").TryGetProperty("assigned_to", out _));
+        var issueDetail = JsonSerializer.Deserialize<JsonElement>(GetText(detail));
+        Assert.False(issueDetail.GetProperty("issue").TryGetProperty("assigned_to", out _));
+        Assert.DoesNotContain("secret", GetText(detail));
+        var legacyComments = issueDetail.GetProperty("comments");
+        Assert.Equal(2, legacyComments.GetArrayLength());
+        Assert.Equal("  **Markdown**  ", legacyComments[0].GetProperty("comment").GetString());
+        Assert.Equal("t2", legacyComments[0].GetProperty("created_at").GetString());
+        Assert.Equal("last", legacyComments[1].GetProperty("id").GetString());
         Assert.False((await Call("create_issue", new() { ["projectId"] = 123, ["subject"] = "Created" })).IsError == true);
         var createBody = JsonSerializer.Deserialize<JsonElement>(taiga.Requests.Single(r => r.Method == "POST" && r.PathAndQuery == "/api/v1/issues").Body);
         Assert.False(createBody.TryGetProperty("description", out _));

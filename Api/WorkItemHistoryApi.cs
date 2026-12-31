@@ -245,15 +245,12 @@ public sealed class WorkItemHistoryApi
         return bodyPresent && bodyIsValid ? bodyValue : null;
     }
 
-    private static WorkItemCommentEntryDto? MapVisibleComment(JsonElement entry)
+    internal static string? ReadVisibleComment(JsonElement entry)
     {
         if (entry.ValueKind != JsonValueKind.Object)
             throw new TaigaRequestException("Taiga returned invalid work-item comment history entry data.");
 
-        if (entry.TryGetProperty("is_hidden", out var hidden) &&
-            hidden.ValueKind is not JsonValueKind.False and not JsonValueKind.True)
-            return null;
-        if (hidden.ValueKind == JsonValueKind.True)
+        if (entry.TryGetProperty("is_hidden", out var hidden) && hidden.ValueKind != JsonValueKind.False)
             return null;
 
         if (IsSet(entry, "delete_comment_date") || IsSet(entry, "delete_comment_user"))
@@ -263,7 +260,13 @@ public sealed class WorkItemHistoryApi
             commentElement.ValueKind != JsonValueKind.String)
             return null;
         var comment = commentElement.GetString();
-        if (string.IsNullOrWhiteSpace(comment))
+        return string.IsNullOrWhiteSpace(comment) ? null : comment;
+    }
+
+    private static WorkItemCommentEntryDto? MapVisibleComment(JsonElement entry)
+    {
+        var comment = ReadVisibleComment(entry);
+        if (comment is null)
             return null;
 
         return new WorkItemCommentEntryDto

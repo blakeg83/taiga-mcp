@@ -16,23 +16,22 @@ public sealed class TaigaApiContractTests
             .AddJsonRoute(
                 HttpMethod.Get,
                 "/api/v1/history/issue/42",
-                """
-                [
-                  {"id":"hidden","is_hidden":true,"comment":"do not return"},
-                  {"id":"field-change","comment":null},
-                  {"id":"empty","comment":""},
-                  {"id":"visible","comment":"Looks good","created_at":"2026-09-28T12:00:00Z","user":{"name":"Example"}}
-                ]
-                """);
+                WorkItemHistoryFixtures.VisibilityPage.TrimEnd(']') +
+                """,{"id":"field-change","comment":null},{"id":"empty","comment":""},{"comment":"No metadata"}]""");
         var (http, auth) = TaigaTestClient.Create(handler);
         var api = new IssueApi(new TaigaTransport(new TestHttpClientFactory(handler), auth), new IssueMetadataCache(new TaigaTransport(new TestHttpClientFactory(handler), auth)));
 
         var comments = await api.GetIssueCommentsAsync(42);
 
-        var comment = Assert.Single(comments);
-        Assert.Equal("visible", comment.Id);
-        Assert.Equal("Looks good", comment.Comment);
+        Assert.Equal(["visible", "last", null], comments.Select(item => item.Id));
+        Assert.Equal(["  **Markdown**  ", "Last", "No metadata"], comments.Select(item => item.Comment));
+        Assert.Equal("t2", comments[0].CreatedAt);
+        Assert.Equal("Example", comments[0].User!.Name);
+        Assert.Null(comments[2].CreatedAt);
+        Assert.DoesNotContain("secret", JsonSerializer.Serialize(comments));
+        Assert.Equal(2, handler.Requests.Count);
         var historyRequest = Assert.Single(handler.Requests, request => request.Uri.AbsolutePath.EndsWith("/history/issue/42"));
+        Assert.Equal("/api/v1/history/issue/42", historyRequest.Uri.PathAndQuery);
         Assert.Equal("Bearer synthetic-token", historyRequest.Headers["Authorization"].Single());
     }
 

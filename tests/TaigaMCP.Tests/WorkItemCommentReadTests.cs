@@ -10,6 +10,23 @@ namespace TaigaMCP.Tests;
 
 public sealed class WorkItemCommentReadTests
 {
+    [Fact]
+    public async Task Comments_FilterDeletedAndMalformedRowsWithoutChangingUpstreamTotal()
+    {
+        var handler = new FakeHttpMessageHandler()
+            .AddJsonRoute(HttpMethod.Get, "/api/v1/history/issue/42", WorkItemHistoryFixtures.VisibilityPage,
+                headers: new Dictionary<string, string> { ["x-pagination-count"] = "7" });
+        var (http, auth) = TaigaTestClient.Create(handler);
+        using (http)
+        {
+            var page = await NewApi(handler, auth).ListWorkItemCommentsPageAsync(WorkItemKind.issue, 42);
+            Assert.Equal(7, page.Total);
+            Assert.Equal(["visible", "last"], page.Items.Select(item => item.Id));
+            Assert.Equal("  **Markdown**  ", page.Items[0].Comment);
+            Assert.DoesNotContain("secret", JsonSerializer.Serialize(page));
+        }
+    }
+
     public static IEnumerable<object[]> FourKinds()
     {
         yield return [WorkItemKind.issue, "issue", 42];

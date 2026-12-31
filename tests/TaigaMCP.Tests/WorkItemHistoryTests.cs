@@ -10,6 +10,28 @@ namespace TaigaMCP.Tests;
 public sealed class WorkItemHistoryTests
 {
     [Fact]
+    public async Task History_RedactsEitherDeletionMarkerAndSkipsInvalidVisibility()
+    {
+        var handler = new FakeHttpMessageHandler()
+            .AddJsonRoute(HttpMethod.Get, "/api/v1/history/issue/42", WorkItemHistoryFixtures.VisibilityPage);
+        var (http, auth) = TaigaTestClient.Create(handler);
+        using (http)
+        {
+            var page = await NewApi(handler, auth).ListWorkItemHistoryPageAsync(WorkItemKind.issue, 42);
+            Assert.Equal(["date", "visible", "actor", "blank", "last"], page.Items.Select(item => item.Id));
+            Assert.Equal("  **Markdown**  ", page.Items[1].Comment);
+            Assert.Equal("t2", page.Items[0].DeleteCommentDate);
+            Assert.Equal(9, page.Items[2].DeleteCommentUser!.Id);
+            Assert.All(new[] { page.Items[0], page.Items[2] }, item =>
+            {
+                Assert.True(item.CommentDeleted);
+                Assert.Null(item.Comment);
+            });
+            Assert.DoesNotContain("secret", JsonSerializer.Serialize(page));
+        }
+    }
+
+    [Fact]
     public async Task ListWorkItemHistoryPage_MapsVisibleEntriesAndRedactsDeletedCommentContent()
     {
         var handler = new FakeHttpMessageHandler()

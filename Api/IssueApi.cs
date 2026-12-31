@@ -133,14 +133,8 @@ public sealed class IssueApi
         var items = new List<IssueCommentDto>(32);
         foreach (var el in doc.RootElement.EnumerateArray())
         {
-            bool isHidden = el.TryGetProperty("is_hidden", out var hiddenEl) && hiddenEl.ValueKind == JsonValueKind.True;
-            if (isHidden) continue;
-
-            if (!el.TryGetProperty("comment", out var commentEl) || commentEl.ValueKind != JsonValueKind.String)
-                continue;
-
-            var commentStr = commentEl.GetString();
-            if (string.IsNullOrEmpty(commentStr))
+            var commentStr = WorkItemHistoryApi.ReadVisibleComment(el);
+            if (commentStr is null)
                 continue;
 
             var userName = el.TryGetProperty("user", out var userEl)
