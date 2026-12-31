@@ -74,14 +74,30 @@ public sealed class IssueMetadataCache
     // if the process stops receiving traffic. Expired entries are swept on access.
     private void EvictIdle()
     {
-        var idle = _entries.Where(pair => pair.Value.Users == 0).OrderBy(pair => pair.Value.Expires).ToArray();
-        var surplus = Math.Max(0, idle.Length - MaxIdleEntries);
-        foreach (var pair in idle)
+        var now = _clock.GetUtcNow();
+        var idleCount = 0;
+        foreach (var (key, entry) in _entries)
         {
-            if (pair.Value.Value is not null && pair.Value.Expires > _clock.GetUtcNow() && surplus <= 0) continue;
-            _entries.Remove(pair.Key);
-            pair.Value.Gate.Dispose();
-            surplus--;
+            if (entry.Users != 0) continue;
+            if (entry.Value is not null && entry.Expires > now)
+            {
+                idleCount++;
+                continue;
+            }
+
+            _entries.Remove(key);
+            entry.Gate.Dispose();
+        }
+
+        if (idleCount <= MaxIdleEntries) return;
+
+        var oldest = _entries.Where(pair => pair.Value.Users == 0)
+            .OrderBy(pair => pair.Value.Expires)
+            .Take(idleCount - MaxIdleEntries);
+        foreach (var (key, entry) in oldest)
+        {
+            _entries.Remove(key);
+            entry.Gate.Dispose();
         }
     }
 
