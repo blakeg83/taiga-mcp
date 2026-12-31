@@ -186,8 +186,9 @@ public sealed class TaigaTransport(IHttpClientFactory clients, AuthClient auth)
         }
         catch (OperationCanceledException exception) when (IsHttpTimeout(exception, cancellationToken))
         {
-            throw new TaigaRequestException(
-                "Taiga request timed out; the write may already have applied. Read the entity before retrying.");
+            throw new TaigaRequestException(write
+                ? "Taiga request timed out; the write may already have applied. Read the entity before retrying."
+                : "Taiga request timed out.");
         }
         catch (OperationCanceledException) when (write && applied)
         {

@@ -77,6 +77,50 @@ public sealed class TransportTests
         }
     }
 
+    [Theory]
+    [InlineData("GET", false)]
+    [InlineData("POST", true)]
+    [InlineData("PATCH", true)]
+    public async Task ReadAsync_TimeoutOnlyWarnsForWrites(string method, bool write)
+    {
+        var verb = new HttpMethod(method);
+        var handler = new FakeHttpMessageHandler().AddExceptionRoute(verb, "/api/v1/test",
+            new TaskCanceledException("secret", new TimeoutException("secret timeout")));
+        var (http, auth) = TaigaTestClient.Create(handler);
+        using (http)
+        using (var request = new HttpRequestMessage(verb, "test"))
+        {
+            var transport = new TaigaTransport(new TestHttpClientFactory(handler), auth);
+            var error = await Assert.ThrowsAsync<TaigaRequestException>(() => transport.ReadAsync(request));
+            Assert.Equal(write
+                ? "Taiga request timed out; the write may already have applied. Read the entity before retrying."
+                : "Taiga request timed out.", error.Message);
+            Assert.Equal(["POST /api/v1/auth", $"{method} /api/v1/test"],
+                handler.Requests.Select(r => $"{r.Method} {r.Uri.PathAndQuery}"));
+        }
+    }
+
+    [Fact]
+    public async Task ReadAsync_CallerCancellationTakesPrecedenceOverTimeout()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var handler = new FakeHttpMessageHandler().AddRoute(HttpMethod.Get, "/api/v1/test", _ =>
+        {
+            cancellation.Cancel();
+            throw new TaskCanceledException("cancelled", new TimeoutException(), cancellation.Token);
+        });
+        var (http, auth) = TaigaTestClient.Create(handler);
+        using (http)
+        using (var request = new HttpRequestMessage(HttpMethod.Get, "test"))
+        {
+            var transport = new TaigaTransport(new TestHttpClientFactory(handler), auth);
+            var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                transport.ReadAsync(request, cancellation.Token));
+            Assert.Equal(cancellation.Token, error.CancellationToken);
+            Assert.Equal(2, handler.Requests.Count);
+        }
+    }
+
     [Fact]
     public async Task ReadAsync_Cancelled_DoesNotBecomeUpstreamError()
     {
