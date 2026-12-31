@@ -455,77 +455,17 @@ public sealed class EpicApi
         if (status.ValueKind != JsonValueKind.Object)
             throw new TaigaRequestException("Taiga returned invalid epic status data.");
 
+        var fields = new StatusFields(status, "epic");
         return new EpicStatusDto
         {
-            Id = ReadEpicStatusRequiredPositiveInt(status, "id"),
-            Project = ReadEpicStatusOptionalPositiveInt(status, "project"),
-            Name = ReadEpicStatusOptionalString(status, "name"),
-            Slug = ReadEpicStatusOptionalString(status, "slug"),
-            Order = ReadEpicStatusOptionalInt(status, "order"),
-            Color = ReadEpicStatusOptionalString(status, "color"),
-            IsClosed = ReadEpicStatusOptionalBoolean(status, "is_closed")
+            Id = fields.Id,
+            Project = fields.Project,
+            Name = fields.Name,
+            Slug = fields.Slug,
+            Order = fields.Order,
+            Color = fields.Color,
+            IsClosed = fields.IsClosed
         };
-    }
-
-    private static int ReadEpicStatusRequiredPositiveInt(JsonElement status, string propertyName)
-    {
-        if (!status.TryGetProperty(propertyName, out var value) ||
-            value.ValueKind != JsonValueKind.Number ||
-            !value.TryGetInt32(out var number) ||
-            number <= 0)
-            throw new TaigaRequestException($"Taiga returned invalid epic status {propertyName} data.");
-
-        return number;
-    }
-
-    private static int? ReadEpicStatusOptionalPositiveInt(JsonElement status, string propertyName)
-    {
-        if (!status.TryGetProperty(propertyName, out var value) ||
-            value.ValueKind == JsonValueKind.Null)
-            return null;
-
-        if (value.ValueKind != JsonValueKind.Number ||
-            !value.TryGetInt32(out var number) ||
-            number <= 0)
-            throw new TaigaRequestException($"Taiga returned invalid epic status {propertyName} data.");
-
-        return number;
-    }
-
-    private static int? ReadEpicStatusOptionalInt(JsonElement status, string propertyName)
-    {
-        if (!status.TryGetProperty(propertyName, out var value) ||
-            value.ValueKind == JsonValueKind.Null)
-            return null;
-
-        if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out var number))
-            throw new TaigaRequestException($"Taiga returned invalid epic status {propertyName} data.");
-
-        return number;
-    }
-
-    private static string? ReadEpicStatusOptionalString(JsonElement status, string propertyName)
-    {
-        if (!status.TryGetProperty(propertyName, out var value) ||
-            value.ValueKind == JsonValueKind.Null)
-            return null;
-
-        if (value.ValueKind != JsonValueKind.String)
-            throw new TaigaRequestException($"Taiga returned invalid epic status {propertyName} data.");
-
-        return value.GetString();
-    }
-
-    private static bool? ReadEpicStatusOptionalBoolean(JsonElement status, string propertyName)
-    {
-        if (!status.TryGetProperty(propertyName, out var value) ||
-            value.ValueKind == JsonValueKind.Null)
-            return null;
-
-        if (value.ValueKind is not JsonValueKind.True and not JsonValueKind.False)
-            throw new TaigaRequestException($"Taiga returned invalid epic status {propertyName} data.");
-
-        return value.GetBoolean();
     }
 
     private static EpicDetailDto MapEpicDetail(JsonElement epic)

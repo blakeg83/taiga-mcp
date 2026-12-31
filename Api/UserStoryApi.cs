@@ -351,79 +351,19 @@ public sealed class UserStoryApi
         if (status.ValueKind != JsonValueKind.Object)
             throw new TaigaRequestException("Taiga returned invalid user story status data.");
 
+        var fields = new StatusFields(status, "user story");
         return new UserStoryStatusDto
         {
-            Id = ReadStatusRequiredPositiveInt(status, "id"),
-            Project = ReadStatusOptionalPositiveInt(status, "project"),
-            Name = ReadStatusOptionalString(status, "name"),
-            Slug = ReadStatusOptionalString(status, "slug"),
-            Order = ReadStatusOptionalInt(status, "order"),
-            Color = ReadStatusOptionalString(status, "color"),
-            IsClosed = ReadStatusOptionalBoolean(status, "is_closed"),
-            IsArchived = ReadStatusOptionalBoolean(status, "is_archived"),
-            WipLimit = ReadStatusOptionalInt(status, "wip_limit")
+            Id = fields.Id,
+            Project = fields.Project,
+            Name = fields.Name,
+            Slug = fields.Slug,
+            Order = fields.Order,
+            Color = fields.Color,
+            IsClosed = fields.IsClosed,
+            IsArchived = fields.OptionalBoolean("is_archived"),
+            WipLimit = fields.OptionalInt("wip_limit")
         };
-    }
-
-    private static int ReadStatusRequiredPositiveInt(JsonElement status, string propertyName)
-    {
-        if (!status.TryGetProperty(propertyName, out var value) ||
-            value.ValueKind != JsonValueKind.Number ||
-            !value.TryGetInt32(out var number) ||
-            number <= 0)
-            throw new TaigaRequestException($"Taiga returned invalid user story status {propertyName} data.");
-
-        return number;
-    }
-
-    private static int? ReadStatusOptionalPositiveInt(JsonElement status, string propertyName)
-    {
-        if (!status.TryGetProperty(propertyName, out var value) ||
-            value.ValueKind == JsonValueKind.Null)
-            return null;
-
-        if (value.ValueKind != JsonValueKind.Number ||
-            !value.TryGetInt32(out var number) ||
-            number <= 0)
-            throw new TaigaRequestException($"Taiga returned invalid user story status {propertyName} data.");
-
-        return number;
-    }
-
-    private static int? ReadStatusOptionalInt(JsonElement status, string propertyName)
-    {
-        if (!status.TryGetProperty(propertyName, out var value) ||
-            value.ValueKind == JsonValueKind.Null)
-            return null;
-
-        if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out var number))
-            throw new TaigaRequestException($"Taiga returned invalid user story status {propertyName} data.");
-
-        return number;
-    }
-
-    private static string? ReadStatusOptionalString(JsonElement status, string propertyName)
-    {
-        if (!status.TryGetProperty(propertyName, out var value) ||
-            value.ValueKind == JsonValueKind.Null)
-            return null;
-
-        if (value.ValueKind != JsonValueKind.String)
-            throw new TaigaRequestException($"Taiga returned invalid user story status {propertyName} data.");
-
-        return value.GetString();
-    }
-
-    private static bool? ReadStatusOptionalBoolean(JsonElement status, string propertyName)
-    {
-        if (!status.TryGetProperty(propertyName, out var value) ||
-            value.ValueKind == JsonValueKind.Null)
-            return null;
-
-        if (value.ValueKind is not JsonValueKind.True and not JsonValueKind.False)
-            throw new TaigaRequestException($"Taiga returned invalid user story status {propertyName} data.");
-
-        return value.GetBoolean();
     }
 
     private static void ValidateListOptions(UserStoryListOptions options)

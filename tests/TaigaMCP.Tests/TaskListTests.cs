@@ -10,6 +10,40 @@ namespace TaigaMCP.Tests;
 public sealed class TaskListTests
 {
     [Fact]
+    public async Task NonStringSubjectIsIgnoredInListButRejectedInDetail()
+    {
+        const string row = """{"id":203,"ref":17,"project":12,"version":0,"subject":42}""";
+        var handler = TaskRoutes($"[{row}]").AddJsonRoute(HttpMethod.Get, "/api/v1/tasks/203", row);
+        var (http, auth) = TaigaTestClient.Create(handler);
+        using (http)
+        {
+            var api = NewApi(handler, auth);
+            Assert.Null(Assert.Single(await api.ListTasksAsync(12)).Subject);
+            var error = await Assert.ThrowsAsync<TaigaRequestException>(() => api.GetTaskAsync(203));
+            Assert.Contains("task subject", error.Message);
+        }
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-1")]
+    [InlineData("\"secret\"")]
+    public async Task BothReadersRejectInvalidOptionalIds(string value)
+    {
+        var row = $$"""{"id":203,"ref":17,"project":12,"version":0,"assigned_to":{{value}}}""";
+        var handler = TaskRoutes($"[{row}]").AddJsonRoute(HttpMethod.Get, "/api/v1/tasks/203", row);
+        var (http, auth) = TaigaTestClient.Create(handler);
+        using (http)
+        {
+            var api = NewApi(handler, auth);
+            var list = await Assert.ThrowsAsync<TaigaRequestException>(() => api.ListTasksAsync(12));
+            var detail = await Assert.ThrowsAsync<TaigaRequestException>(() => api.GetTaskAsync(203));
+            Assert.Equal("Taiga returned invalid task assigned_to data.", list.Message);
+            Assert.Equal(list.Message, detail.Message);
+        }
+    }
+
+    [Fact]
     public async Task ListTasksPage_MapsStandaloneTaskAndInlineStatusLabel()
     {
         var handler = TaskRoutes(TaskListFixtures.Standalone);
