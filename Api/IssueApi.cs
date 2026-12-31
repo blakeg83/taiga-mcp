@@ -68,7 +68,7 @@ public sealed class IssueApi
     public async Task<IReadOnlyList<IssueDto>> ListIssuesAsync(int projectId, int page, CancellationToken cancellationToken = default)
         => (await ListIssuesPageAsync(projectId, new IssueListOptions { Page = page }, cancellationToken)).Items;
 
-    internal async Task<IssueListPage> ListIssuesPageAsync(
+    internal async Task<TaigaPage<IssueDto>> ListIssuesPageAsync(
         int projectId,
         IssueListOptions options,
         CancellationToken cancellationToken = default)
@@ -91,7 +91,7 @@ public sealed class IssueApi
             items.Add(MapIssue(it, statuses, severities, types, priorities));
 
         var pageInfo = TaigaPagination.Parse(response.Headers, response.RequestUri);
-        return new IssueListPage(
+        return new TaigaPage<IssueDto>(
             items,
             options.Page,
             pageInfo.Total,

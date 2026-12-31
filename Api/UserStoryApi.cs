@@ -30,7 +30,7 @@ public sealed class UserStoryApi
         CancellationToken cancellationToken = default)
         => (await ListUserStoryStatusesPageAsync(projectId, page, cancellationToken)).Items;
 
-    internal async Task<UserStoryStatusListPage> ListUserStoryStatusesPageAsync(
+    internal async Task<TaigaPage<UserStoryStatusDto>> ListUserStoryStatusesPageAsync(
         int projectId,
         int page = 1,
         CancellationToken cancellationToken = default)
@@ -57,7 +57,7 @@ public sealed class UserStoryApi
         }
 
         var pageInfo = TaigaPagination.Parse(response.Headers, response.RequestUri);
-        return new UserStoryStatusListPage(items, page, pageInfo.Total, pageInfo.NextPage, pageInfo.HasMore);
+        return new TaigaPage<UserStoryStatusDto>(items, page, pageInfo.Total, pageInfo.NextPage, pageInfo.HasMore);
     }
 
     public async Task<UserStoryDetailDto> GetUserStoryAsync(
@@ -287,7 +287,7 @@ public sealed class UserStoryApi
             cancellationToken);
     }
 
-    internal async Task<UserStoryListPage> ListUserStoriesPageAsync(
+    internal async Task<TaigaPage<UserStoryDto>> ListUserStoriesPageAsync(
         int projectId,
         UserStoryListOptions options,
         CancellationToken cancellationToken = default)
@@ -310,7 +310,7 @@ public sealed class UserStoryApi
             items.Add(MapUserStory(userStory, statusMap));
 
         var pageInfo = TaigaPagination.Parse(response.Headers, response.RequestUri);
-        return new UserStoryListPage(
+        return new TaigaPage<UserStoryDto>(
             items,
             options.Page,
             pageInfo.Total,
@@ -667,10 +667,3 @@ public sealed class UserStoryApi
             ? value.GetString()
             : null;
 }
-
-internal sealed record UserStoryStatusListPage(
-    IReadOnlyList<UserStoryStatusDto> Items,
-    int Page,
-    int? Total,
-    int? NextPage,
-    bool? HasMore);

@@ -39,6 +39,9 @@ public sealed class FakeTaigaHttpServer : IAsyncDisposable
 
     public string BaseUrl { get; }
 
+    public sealed record PageResponse(string Path, string Body, IReadOnlyDictionary<string, string>? Headers);
+    public PageResponse? PageOverride { get; set; }
+
     public HttpStatusCode ProjectsStatusCode { get; set; } = HttpStatusCode.OK;
 
     public HttpStatusCode MembershipStatusCode { get; set; } = HttpStatusCode.OK;
@@ -204,6 +207,13 @@ public sealed class FakeTaigaHttpServer : IAsyncDisposable
             body));
 
         var path = request.Url?.AbsolutePath ?? string.Empty;
+        if (request.HttpMethod == "GET" && PageOverride is { } page && path == page.Path &&
+            request.QueryString["page"] is not null)
+        {
+            await RespondAsync(context.Response, HttpStatusCode.OK, page.Body, page.Headers);
+            return;
+        }
+
         if (request.HttpMethod == "GET" && request.Url!.PathAndQuery == "/api/v1/history/issue/42")
         {
             await RespondAsync(context.Response, HttpStatusCode.OK, WorkItemHistoryFixtures.VisibilityPage);

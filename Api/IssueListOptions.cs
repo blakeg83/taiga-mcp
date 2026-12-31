@@ -12,10 +12,3 @@ internal sealed record IssueListOptions
     public string? Query { get; init; }
     public bool IncludeClosed { get; init; }
 }
-
-internal sealed record IssueListPage(
-    IReadOnlyList<Models.IssueDto> Items,
-    int Page,
-    int? Total,
-    int? NextPage,
-    bool? HasMore);

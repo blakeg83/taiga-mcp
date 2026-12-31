@@ -310,7 +310,7 @@ public sealed class EpicApi
         CancellationToken cancellationToken = default)
         => (await ListEpicUserStoriesPageAsync(epicId, page, cancellationToken)).Items;
 
-    internal async Task<EpicUserStoryRelationshipListPage> ListEpicUserStoriesPageAsync(
+    internal async Task<TaigaPage<EpicUserStoryRelationshipDto>> ListEpicUserStoriesPageAsync(
         int epicId,
         int page = 1,
         CancellationToken cancellationToken = default)
@@ -337,7 +337,7 @@ public sealed class EpicApi
         }
 
         var pageInfo = TaigaPagination.Parse(response.Headers, response.RequestUri);
-        return new EpicUserStoryRelationshipListPage(
+        return new TaigaPage<EpicUserStoryRelationshipDto>(
             items,
             page,
             pageInfo.Total,
@@ -360,7 +360,7 @@ public sealed class EpicApi
         CancellationToken cancellationToken = default)
         => (await ListEpicStatusesPageAsync(projectId, page, cancellationToken)).Items;
 
-    internal async Task<EpicStatusListPage> ListEpicStatusesPageAsync(
+    internal async Task<TaigaPage<EpicStatusDto>> ListEpicStatusesPageAsync(
         int projectId,
         int page = 1,
         CancellationToken cancellationToken = default)
@@ -387,10 +387,10 @@ public sealed class EpicApi
         }
 
         var pageInfo = TaigaPagination.Parse(response.Headers, response.RequestUri);
-        return new EpicStatusListPage(items, page, pageInfo.Total, pageInfo.NextPage, pageInfo.HasMore);
+        return new TaigaPage<EpicStatusDto>(items, page, pageInfo.Total, pageInfo.NextPage, pageInfo.HasMore);
     }
 
-    internal async Task<EpicListPage> ListEpicsPageAsync(
+    internal async Task<TaigaPage<EpicDto>> ListEpicsPageAsync(
         int projectId,
         EpicListOptions options,
         CancellationToken cancellationToken = default)
@@ -412,7 +412,7 @@ public sealed class EpicApi
             items.Add(MapEpic(epic));
 
         var pageInfo = TaigaPagination.Parse(response.Headers, response.RequestUri);
-        return new EpicListPage(
+        return new TaigaPage<EpicDto>(
             items,
             options.Page,
             pageInfo.Total,
@@ -685,17 +685,3 @@ public sealed class EpicApi
         return clearAssignedTo;
     }
 }
-
-internal sealed record EpicStatusListPage(
-    IReadOnlyList<EpicStatusDto> Items,
-    int Page,
-    int? Total,
-    int? NextPage,
-    bool? HasMore);
-
-internal sealed record EpicUserStoryRelationshipListPage(
-    IReadOnlyList<EpicUserStoryRelationshipDto> Items,
-    int Page,
-    int? Total,
-    int? NextPage,
-    bool? HasMore);

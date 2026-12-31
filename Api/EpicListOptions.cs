@@ -9,10 +9,3 @@ internal sealed record EpicListOptions
     public string? Query { get; init; }
     public bool IncludeClosed { get; init; }
 }
-
-internal sealed record EpicListPage(
-    IReadOnlyList<Models.EpicDto> Items,
-    int Page,
-    int? Total,
-    int? NextPage,
-    bool? HasMore);

@@ -24,11 +24,6 @@ public sealed class SprintTools
     => await ToolErrors.RunAsync(async () =>
     {
         var result = await _sprints.ListSprintsPageAsync(projectId, page, closed, cancellationToken);
-        return ToolResponseJson.SerializePage(
-            result.Items,
-            result.Page,
-            result.Total,
-            result.NextPage,
-            result.HasMore);
+        return ToolResponseJson.SerializePage(result);
     });
 }

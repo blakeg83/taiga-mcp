@@ -8,7 +8,7 @@ using Xunit;
 
 namespace TaigaMCP.Tests;
 
-public sealed class McpIntegrationTests
+public sealed partial class McpIntegrationTests
 {
     [Fact]
     public async Task ProductionServer_UserStoryNativeEstimatesAreMappedAndMalformedEstimatesAreSafeErrors()

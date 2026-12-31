@@ -199,7 +199,7 @@ public sealed class TaskApi
         CancellationToken cancellationToken = default)
         => (await ListTaskStatusesPageAsync(projectId, page, cancellationToken)).Items;
 
-    internal async Task<TaskStatusListPage> ListTaskStatusesPageAsync(
+    internal async Task<TaigaPage<TaskStatusDto>> ListTaskStatusesPageAsync(
         int projectId,
         int page = 1,
         CancellationToken cancellationToken = default)
@@ -226,10 +226,10 @@ public sealed class TaskApi
         }
 
         var pageInfo = TaigaPagination.Parse(response.Headers, response.RequestUri);
-        return new TaskStatusListPage(items, page, pageInfo.Total, pageInfo.NextPage, pageInfo.HasMore);
+        return new TaigaPage<TaskStatusDto>(items, page, pageInfo.Total, pageInfo.NextPage, pageInfo.HasMore);
     }
 
-    internal async Task<TaskListPage> ListTasksPageAsync(
+    internal async Task<TaigaPage<TaskDto>> ListTasksPageAsync(
         int projectId,
         TaskListOptions options,
         CancellationToken cancellationToken = default)
@@ -251,7 +251,7 @@ public sealed class TaskApi
             items.Add(MapTask(task));
 
         var pageInfo = TaigaPagination.Parse(response.Headers, response.RequestUri);
-        return new TaskListPage(
+        return new TaigaPage<TaskDto>(
             items,
             options.Page,
             pageInfo.Total,

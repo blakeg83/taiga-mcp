@@ -21,7 +21,7 @@ public sealed class SprintApi
         CancellationToken cancellationToken = default)
         => (await ListSprintsPageAsync(projectId, page, closed, cancellationToken)).Items;
 
-    internal async Task<SprintListPage> ListSprintsPageAsync(
+    internal async Task<TaigaPage<SprintDto>> ListSprintsPageAsync(
         int projectId,
         int page = 1,
         bool? closed = null,
@@ -53,7 +53,7 @@ public sealed class SprintApi
         }
 
         var pageInfo = TaigaPagination.Parse(response.Headers, response.RequestUri);
-        return new SprintListPage(items, page, pageInfo.Total, pageInfo.NextPage, pageInfo.HasMore);
+        return new TaigaPage<SprintDto>(items, page, pageInfo.Total, pageInfo.NextPage, pageInfo.HasMore);
     }
 
     private static SprintDto MapSprint(JsonElement sprint)
@@ -117,10 +117,3 @@ public sealed class SprintApi
         return value.GetBoolean();
     }
 }
-
-internal sealed record SprintListPage(
-    IReadOnlyList<SprintDto> Items,
-    int Page,
-    int? Total,
-    int? NextPage,
-    bool? HasMore);

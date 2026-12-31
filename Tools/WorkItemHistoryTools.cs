@@ -25,12 +25,7 @@ public sealed class WorkItemHistoryTools
     => await ToolErrors.RunAsync(async () =>
     {
         var result = await _history.ListWorkItemCommentsPageAsync(kind, id, page, cancellationToken);
-        return ToolResponseJson.SerializePage(
-            result.Items,
-            result.Page,
-            result.Total,
-            result.NextPage,
-            result.HasMore);
+        return ToolResponseJson.SerializePage(result);
     });
 
     [McpServerTool(Name = "get_work_item_history")]
@@ -43,11 +38,6 @@ public sealed class WorkItemHistoryTools
     => await ToolErrors.RunAsync(async () =>
     {
         var result = await _history.ListWorkItemHistoryPageAsync(kind, id, page, cancellationToken);
-        return ToolResponseJson.SerializePage(
-            result.Items,
-            result.Page,
-            result.Total,
-            result.NextPage,
-            result.HasMore);
+        return ToolResponseJson.SerializePage(result);
     });
 }

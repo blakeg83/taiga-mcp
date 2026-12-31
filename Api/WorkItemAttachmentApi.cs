@@ -185,7 +185,7 @@ public sealed class WorkItemAttachmentApi
         }
     }
 
-    internal async Task<WorkItemAttachmentListPage> ListPageAsync(
+    internal async Task<TaigaPage<WorkItemAttachmentDto>> ListPageAsync(
         string kind,
         int id,
         int projectId,
@@ -220,7 +220,7 @@ public sealed class WorkItemAttachmentApi
         }
 
         var pageInfo = TaigaPagination.Parse(response.Headers, response.RequestUri);
-        return new WorkItemAttachmentListPage(
+        return new TaigaPage<WorkItemAttachmentDto>(
             items,
             page,
             pageInfo.Total,
@@ -347,10 +347,3 @@ internal static class WorkItemAttachmentRoutes
             _ => throw new ArgumentException("kind must be one of: epic, user_story, task, issue.", nameof(kind))
         };
 }
-
-internal sealed record WorkItemAttachmentListPage(
-    IReadOnlyList<WorkItemAttachmentDto> Items,
-    int Page,
-    int? Total,
-    int? NextPage,
-    bool? HasMore);

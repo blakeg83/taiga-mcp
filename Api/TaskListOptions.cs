@@ -11,17 +11,3 @@ internal sealed record TaskListOptions
     public string? Query { get; init; }
     public bool IncludeClosed { get; init; }
 }
-
-internal sealed record TaskListPage(
-    IReadOnlyList<Models.TaskDto> Items,
-    int Page,
-    int? Total,
-    int? NextPage,
-    bool? HasMore);
-
-internal sealed record TaskStatusListPage(
-    IReadOnlyList<Models.TaskStatusDto> Items,
-    int Page,
-    int? Total,
-    int? NextPage,
-    bool? HasMore);
