@@ -26,7 +26,7 @@ public sealed partial class McpIntegrationTests
     {
         await using var taiga = FakeTaigaHttpServer.Start();
         var assembly = Path.Combine(AppContext.BaseDirectory, "TaigaMCP.dll");
-        await using var process = StrictMcpProcess.Start("dotnet", [assembly], CreateEnvironment(taiga), Path.GetDirectoryName(assembly));
+        await using var process = StrictMcpProcess.Start("dotnet", [assembly], McpTestEnvironment.Create(taiga), Path.GetDirectoryName(assembly));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await using var client = await McpClientFactory.CreateAsync(process.Transport, cancellationToken: timeout.Token);
 

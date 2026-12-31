@@ -17,7 +17,7 @@ public sealed partial class McpIntegrationTests
         taiga.UserStory102ResponseBody =
             "{\"id\":102,\"ref\":18,\"project\":123,\"subject\":\"Estimated story\",\"status\":1,\"status_extra_info\":{\"name\":\"Ready\"},\"points\":{\"7\":23,\"8\":24},\"total_points\":5.5,\"version\":4}";
         var assembly = Path.Combine(AppContext.BaseDirectory, "TaigaMCP.dll");
-        await using var process = StrictMcpProcess.Start("dotnet", [assembly], CreateEnvironment(taiga), Path.GetDirectoryName(assembly));
+        await using var process = StrictMcpProcess.Start("dotnet", [assembly], McpTestEnvironment.Create(taiga), Path.GetDirectoryName(assembly));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await using var client = await McpClientFactory.CreateAsync(process.Transport, cancellationToken: timeout.Token);
 
@@ -52,7 +52,7 @@ public sealed partial class McpIntegrationTests
     {
         await using var taiga = FakeTaigaHttpServer.Start();
         var assembly = Path.Combine(AppContext.BaseDirectory, "TaigaMCP.dll");
-        await using var process = StrictMcpProcess.Start("dotnet", [assembly], CreateEnvironment(taiga), Path.GetDirectoryName(assembly));
+        await using var process = StrictMcpProcess.Start("dotnet", [assembly], McpTestEnvironment.Create(taiga), Path.GetDirectoryName(assembly));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await using var client = await McpClientFactory.CreateAsync(process.Transport, cancellationToken: timeout.Token);
 
@@ -118,7 +118,7 @@ public sealed partial class McpIntegrationTests
     {
         await using var taiga = FakeTaigaHttpServer.Start();
         var assembly = Path.Combine(AppContext.BaseDirectory, "TaigaMCP.dll");
-        await using var process = StrictMcpProcess.Start("dotnet", [assembly], CreateEnvironment(taiga), Path.GetDirectoryName(assembly));
+        await using var process = StrictMcpProcess.Start("dotnet", [assembly], McpTestEnvironment.Create(taiga), Path.GetDirectoryName(assembly));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await using var client = await McpClientFactory.CreateAsync(process.Transport, cancellationToken: timeout.Token);
 
@@ -175,7 +175,7 @@ public sealed partial class McpIntegrationTests
     {
         await using var taiga = FakeTaigaHttpServer.Start();
         var assembly = Path.Combine(AppContext.BaseDirectory, "TaigaMCP.dll");
-        await using var process = StrictMcpProcess.Start("dotnet", [assembly], CreateEnvironment(taiga), Path.GetDirectoryName(assembly));
+        await using var process = StrictMcpProcess.Start("dotnet", [assembly], McpTestEnvironment.Create(taiga), Path.GetDirectoryName(assembly));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await using var client = await McpClientFactory.CreateAsync(process.Transport, cancellationToken: timeout.Token);
         async Task<CallToolResult> Call(string name, Dictionary<string, object?> arguments)
@@ -525,7 +525,7 @@ public sealed partial class McpIntegrationTests
     {
         await using var taiga = FakeTaigaHttpServer.Start();
         var serverAssembly = Path.Combine(AppContext.BaseDirectory, "TaigaMCP.dll");
-        await using var process = StrictMcpProcess.Start("dotnet", [serverAssembly], CreateEnvironment(taiga), Path.GetDirectoryName(serverAssembly));
+        await using var process = StrictMcpProcess.Start("dotnet", [serverAssembly], McpTestEnvironment.Create(taiga), Path.GetDirectoryName(serverAssembly));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await using var client = await McpClientFactory.CreateAsync(process.Transport, cancellationToken: timeout.Token);
         async Task<CallToolResult> Call(string name, Dictionary<string, object?> arguments)
@@ -698,7 +698,7 @@ public sealed partial class McpIntegrationTests
     {
         await using var taiga = FakeTaigaHttpServer.Start();
         var serverAssembly = Path.Combine(AppContext.BaseDirectory, "TaigaMCP.dll");
-        await using var process = StrictMcpProcess.Start("dotnet", [serverAssembly], CreateEnvironment(taiga), Path.GetDirectoryName(serverAssembly));
+        await using var process = StrictMcpProcess.Start("dotnet", [serverAssembly], McpTestEnvironment.Create(taiga), Path.GetDirectoryName(serverAssembly));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await using var client = await McpClientFactory.CreateAsync(process.Transport, cancellationToken: timeout.Token);
         async Task<CallToolResult> Call(string name, Dictionary<string, object?> arguments)
@@ -786,7 +786,7 @@ public sealed partial class McpIntegrationTests
     {
         await using var taiga = FakeTaigaHttpServer.Start();
         var serverAssembly = Path.Combine(AppContext.BaseDirectory, "TaigaMCP.dll");
-        await using var process = StrictMcpProcess.Start("dotnet", [serverAssembly], CreateEnvironment(taiga), Path.GetDirectoryName(serverAssembly));
+        await using var process = StrictMcpProcess.Start("dotnet", [serverAssembly], McpTestEnvironment.Create(taiga), Path.GetDirectoryName(serverAssembly));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await using var client = await McpClientFactory.CreateAsync(process.Transport, cancellationToken: timeout.Token);
         async Task<CallToolResult> Call(string name, Dictionary<string, object?> arguments)
@@ -897,7 +897,7 @@ public sealed partial class McpIntegrationTests
         await using var process = StrictMcpProcess.Start(
             "dotnet",
             [serverAssembly],
-            CreateEnvironment(taiga),
+            McpTestEnvironment.Create(taiga),
             Path.GetDirectoryName(serverAssembly));
         using var protocolDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
 
@@ -2403,7 +2403,7 @@ public sealed partial class McpIntegrationTests
         await using var process = StrictMcpProcess.Start(
             "dotnet",
             [serverAssembly],
-            CreateEnvironment(taiga, McpOptions.StdioTransport),
+            McpTestEnvironment.Create(taiga, McpOptions.StdioTransport),
             Path.GetDirectoryName(serverAssembly));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         await using var client = await McpClientFactory.CreateAsync(process.Transport, cancellationToken: timeout.Token);
@@ -2434,13 +2434,67 @@ public sealed partial class McpIntegrationTests
     }
 
     [Fact]
+    public void ChildSettingsRemoveInheritedOverridesWithoutChangingParent()
+    {
+        const string limit = "TAIGA__MAXATTACHMENTBYTES";
+        var parentLimit = Environment.GetEnvironmentVariable(limit);
+        var start = new System.Diagnostics.ProcessStartInfo();
+        start.Environment[limit] = "1";
+        start.Environment["TaIgA__Extra"] = "inherited";
+        start.Environment["mCp__Transport"] = "http";
+        start.Environment["MCP__PORT"] = "invalid";
+        start.Environment["UNRELATED"] = "keep";
+        McpTestEnvironment.Apply(start, new Dictionary<string, string> { ["TAIGA__USERNAME"] = "synthetic" });
+
+        Assert.Equal("keep", start.Environment["UNRELATED"]);
+        Assert.Equal("synthetic", start.Environment["TAIGA__USERNAME"]);
+        Assert.False(start.Environment.ContainsKey(limit));
+        Assert.False(start.Environment.ContainsKey("TaIgA__Extra"));
+        Assert.False(start.Environment.ContainsKey("mCp__Transport"));
+        Assert.False(start.Environment.ContainsKey("MCP__PORT"));
+        Assert.Equal(parentLimit, Environment.GetEnvironmentVariable(limit));
+    }
+
+    [Fact]
+    public async Task ProductionServer_HonorsExplicitChildAttachmentLimit()
+    {
+        await using var taiga = FakeTaigaHttpServer.Start();
+        var settings = McpTestEnvironment.Create(taiga);
+        settings["TAIGA__MAXATTACHMENTBYTES"] = "1";
+        var assembly = Path.Combine(AppContext.BaseDirectory, "TaigaMCP.dll");
+        await using var process = StrictMcpProcess.Start("dotnet", [assembly], settings, Path.GetDirectoryName(assembly));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        await using var client = await McpClientFactory.CreateAsync(process.Transport, cancellationToken: timeout.Token);
+        var source = Path.Combine(Path.GetTempPath(), $"taiga-limit-{Guid.NewGuid():N}.bin");
+        try
+        {
+            await File.WriteAllBytesAsync(source, taiga.AttachmentDownloadResponseBody);
+            var result = await client.CallToolAsync("upload_work_item_attachment", new Dictionary<string, object?>
+            {
+                ["kind"] = "issue",
+                ["id"] = 42,
+                ["projectId"] = 123,
+                ["file"] = source
+            }, cancellationToken: timeout.Token);
+            Assert.True(result.IsError);
+            Assert.Contains("maximum size of 1", GetText(result));
+            Assert.Empty(taiga.Requests);
+        }
+        finally { File.Delete(source); }
+
+        await process.DisposeAsync();
+        await process.ValidationCompleted.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Null(process.ValidationFailure);
+    }
+
+    [Fact]
     public async Task ProductionServer_IssueAttachments_SupportsDownloadAndMutationTools()
     {
         await using var taiga = FakeTaigaHttpServer.Start();
         taiga.AttachmentDetailResponseBody =
             $$"""{"id":901,"project":123,"object_id":42,"name":"issue.bin","size":6,"url":"{{taiga.BaseUrl}}media/901.bin"}""";
         var serverAssembly = Path.Combine(AppContext.BaseDirectory, "TaigaMCP.dll");
-        await using var process = StrictMcpProcess.Start("dotnet", [serverAssembly], CreateEnvironment(taiga), Path.GetDirectoryName(serverAssembly));
+        await using var process = StrictMcpProcess.Start("dotnet", [serverAssembly], McpTestEnvironment.Create(taiga), Path.GetDirectoryName(serverAssembly));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await using var client = await McpClientFactory.CreateAsync(process.Transport, cancellationToken: timeout.Token);
         var tools = await client.ListToolsAsync(cancellationToken: timeout.Token);
@@ -2500,7 +2554,7 @@ public sealed partial class McpIntegrationTests
     {
         await using var taiga = FakeTaigaHttpServer.Start();
         var serverAssembly = Path.Combine(AppContext.BaseDirectory, "TaigaMCP.dll");
-        await using var process = StrictMcpProcess.Start("dotnet", [serverAssembly], CreateEnvironment(taiga), Path.GetDirectoryName(serverAssembly));
+        await using var process = StrictMcpProcess.Start("dotnet", [serverAssembly], McpTestEnvironment.Create(taiga), Path.GetDirectoryName(serverAssembly));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await using var client = await McpClientFactory.CreateAsync(process.Transport, cancellationToken: timeout.Token);
 
@@ -2552,7 +2606,7 @@ public sealed partial class McpIntegrationTests
     {
         await using var taiga = FakeTaigaHttpServer.Start();
         var serverAssembly = Path.Combine(AppContext.BaseDirectory, "TaigaMCP.dll");
-        await using var process = StrictMcpProcess.Start("dotnet", [serverAssembly], CreateEnvironment(taiga), Path.GetDirectoryName(serverAssembly));
+        await using var process = StrictMcpProcess.Start("dotnet", [serverAssembly], McpTestEnvironment.Create(taiga), Path.GetDirectoryName(serverAssembly));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await using var client = await McpClientFactory.CreateAsync(process.Transport, cancellationToken: timeout.Token);
 
@@ -2610,7 +2664,7 @@ public sealed partial class McpIntegrationTests
     {
         await using var taiga = FakeTaigaHttpServer.Start();
         var serverAssembly = Path.Combine(AppContext.BaseDirectory, "TaigaMCP.dll");
-        await using var process = StrictMcpProcess.Start("dotnet", [serverAssembly], CreateEnvironment(taiga), Path.GetDirectoryName(serverAssembly));
+        await using var process = StrictMcpProcess.Start("dotnet", [serverAssembly], McpTestEnvironment.Create(taiga), Path.GetDirectoryName(serverAssembly));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await using var client = await McpClientFactory.CreateAsync(process.Transport, cancellationToken: timeout.Token);
 
@@ -2667,7 +2721,7 @@ public sealed partial class McpIntegrationTests
     {
         await using var taiga = FakeTaigaHttpServer.Start();
         var serverAssembly = Path.Combine(AppContext.BaseDirectory, "TaigaMCP.dll");
-        await using var process = StrictMcpProcess.Start("dotnet", [serverAssembly], CreateEnvironment(taiga), Path.GetDirectoryName(serverAssembly));
+        await using var process = StrictMcpProcess.Start("dotnet", [serverAssembly], McpTestEnvironment.Create(taiga), Path.GetDirectoryName(serverAssembly));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await using (var client = await McpClientFactory.CreateAsync(process.Transport, cancellationToken: timeout.Token))
         {
@@ -2851,7 +2905,7 @@ public sealed partial class McpIntegrationTests
     {
         await using var taiga = FakeTaigaHttpServer.Start();
         var serverAssembly = Path.Combine(AppContext.BaseDirectory, "TaigaMCP.dll");
-        await using var process = StrictMcpProcess.Start("dotnet", [serverAssembly], CreateEnvironment(taiga), Path.GetDirectoryName(serverAssembly));
+        await using var process = StrictMcpProcess.Start("dotnet", [serverAssembly], McpTestEnvironment.Create(taiga), Path.GetDirectoryName(serverAssembly));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await using (var client = await McpClientFactory.CreateAsync(process.Transport, cancellationToken: timeout.Token))
         {
@@ -2953,7 +3007,7 @@ public sealed partial class McpIntegrationTests
             await using (var process = StrictMcpProcess.Start(
                 "cmd.exe",
                 ["/d", "/c", "call contaminated.cmd"],
-                CreateEnvironment(taiga),
+                McpTestEnvironment.Create(taiga),
                 temporaryRoot))
             using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5)))
             {
@@ -2981,24 +3035,6 @@ public sealed partial class McpIntegrationTests
     public void ProtocolLineValidator_RejectsNonProtocolOutput(string line)
     {
         Assert.ThrowsAny<Exception>(() => McpProtocolLineValidator.ValidateLine(line));
-    }
-
-    private static IReadOnlyDictionary<string, string> CreateEnvironment(
-        FakeTaigaHttpServer taiga,
-        string? transport = null)
-    {
-        var environment = new Dictionary<string, string>
-        {
-            ["TAIGA__BASEURL"] = taiga.BaseUrl,
-            ["TAIGA__USERNAME"] = "integration-user",
-            ["TAIGA__PASSWORD"] = "integration-password",
-            ["DOTNET_NOLOGO"] = "1"
-        };
-
-        if (transport is not null)
-            environment["MCP__TRANSPORT"] = transport;
-
-        return environment;
     }
 
     private static string CreateTemporaryApplicationCopy()
