@@ -211,7 +211,13 @@ public sealed class WorkItemAttachmentApi
 
         var items = new List<WorkItemAttachmentDto>(document.RootElement.GetArrayLength());
         foreach (var attachment in document.RootElement.EnumerateArray())
-            items.Add(MapAttachment(attachment));
+        {
+            var mapped = MapAttachment(attachment);
+            if (mapped.Project != projectId || mapped.ObjectId != id)
+                throw new TaigaRequestException("Taiga returned attachment data for a different project or work item.");
+
+            items.Add(mapped);
+        }
 
         var pageInfo = TaigaPagination.Parse(response.Headers, response.RequestUri);
         return new WorkItemAttachmentListPage(

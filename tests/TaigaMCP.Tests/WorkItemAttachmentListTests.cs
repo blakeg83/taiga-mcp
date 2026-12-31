@@ -9,6 +9,35 @@ namespace TaigaMCP.Tests;
 public sealed class WorkItemAttachmentListTests
 {
     [Theory]
+    [InlineData("issue", "issues", 456, 42)]
+    [InlineData("issue", "issues", 123, 999)]
+    [InlineData("epic", "epics", 456, 42)]
+    [InlineData("epic", "epics", 123, 999)]
+    [InlineData("task", "tasks", 456, 42)]
+    [InlineData("task", "tasks", 123, 999)]
+    [InlineData("user_story", "userstories", 456, 42)]
+    [InlineData("user_story", "userstories", 123, 999)]
+    public async Task RejectMixedAttachmentScope(string kind, string route, int project, int parent)
+    {
+        var path = $"/api/v1/{route}/attachments";
+        var handler = new FakeHttpMessageHandler().AddJsonRoute(HttpMethod.Get, path, $$"""
+            [{"id":901,"project":123,"object_id":42},
+             {"id":902,"project":{{project}},"object_id":{{parent}},"name":"secret"}]
+            """);
+        var (http, auth) = TaigaTestClient.Create(handler);
+        using (http)
+        {
+            var tools = new WorkItemAttachmentTools(NewApi(handler, auth));
+            var error = await Assert.ThrowsAsync<ModelContextProtocol.McpException>(() =>
+                tools.ListWorkItemAttachments(kind, 42, 123, page: 2));
+            Assert.Contains("different project or work item", error.Message);
+            Assert.DoesNotContain("secret", error.Message);
+            Assert.Equal(["/api/v1/auth", $"{path}?object_id=42&project=123&page=2"],
+                handler.Requests.Select(r => r.Uri.PathAndQuery));
+        }
+    }
+
+    [Theory]
     [InlineData("epic", "/api/v1/epics/attachments")]
     [InlineData("user_story", "/api/v1/userstories/attachments")]
     [InlineData("task", "/api/v1/tasks/attachments")]
@@ -24,6 +53,11 @@ public sealed class WorkItemAttachmentListTests
             var page = await api.ListPageAsync(kind, id: 42, projectId: 123, page: 2);
 
             var attachment = Assert.Single(page.Items);
+            Assert.Equal(2, handler.Requests.Count);
+            Assert.Equal(2, page.Page);
+            Assert.Null(page.Total);
+            Assert.Null(page.NextPage);
+            Assert.Null(page.HasMore);
             Assert.Equal(901, attachment.Id);
             Assert.Equal(123, attachment.Project);
             Assert.Equal(42, attachment.ObjectId);

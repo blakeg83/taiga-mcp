@@ -66,7 +66,13 @@ public sealed class ProjectApi
 
         var items = new List<ProjectMemberDto>(64);
         foreach (var member in document.RootElement.EnumerateArray())
-            items.Add(MapProjectMember(member));
+        {
+            var mapped = MapProjectMember(member);
+            if (mapped.Project != projectId)
+                throw new TaigaRequestException("Taiga returned membership data for a different project.");
+
+            items.Add(mapped);
+        }
 
         var pageInfo = TaigaPagination.Parse(response.Headers, response.RequestUri);
         return new ProjectMemberListPage(items, page, pageInfo.Total, pageInfo.NextPage, pageInfo.HasMore);

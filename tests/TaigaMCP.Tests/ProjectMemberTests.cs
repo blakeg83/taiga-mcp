@@ -9,6 +9,24 @@ namespace TaigaMCP.Tests;
 public sealed class ProjectMemberTests
 {
     [Fact]
+    public async Task MixedProjectMembershipsFailWithoutFollowingLinks()
+    {
+        var handler = new FakeHttpMessageHandler()
+            .AddJsonRoute(HttpMethod.Get, "/api/v1/memberships",
+                """[{"id":501,"project":123,"user":null},{"id":502,"project":456,"full_name":"secret"}]""");
+        var (http, auth) = TaigaTestClient.Create(handler);
+        using (http)
+        {
+            var api = new ProjectApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var error = await Assert.ThrowsAsync<TaigaRequestException>(() => api.ListProjectMembersPageAsync(123, 2));
+            Assert.Contains("different project", error.Message);
+            Assert.DoesNotContain("secret", error.Message);
+            Assert.Equal(["/api/v1/auth", "/api/v1/memberships?project=123&page=2"],
+                handler.Requests.Select(r => r.Uri.PathAndQuery));
+        }
+    }
+
+    [Fact]
     public void MixedFixtureCapturesOrdinaryAndAdminMembershipShapes()
     {
         using var document = JsonDocument.Parse(ProjectMemberFixtures.MixedPage);
@@ -57,6 +75,8 @@ public sealed class ProjectMemberTests
             Assert.Equal(3, page.NextPage);
             Assert.True(page.HasMore);
             Assert.Equal(5, page.Items.Count);
+            Assert.All(page.Items, member => Assert.Equal(123, member.Project));
+            Assert.Equal(2, handler.Requests.Count);
             Assert.Equal(501, page.Items[0].MembershipId);
             Assert.Equal(123, page.Items[0].Project);
             Assert.Equal(42, page.Items[0].UserId);
