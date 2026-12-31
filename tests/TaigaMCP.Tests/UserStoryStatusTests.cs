@@ -76,10 +76,9 @@ public sealed class UserStoryStatusTests
                 ["x-pagination-count"] = "4",
                 ["x-pagination-next"] = "/api/v1/userstory-statuses?project=123&page=3"
             });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new UserStoryApi(fixture.Transport);
 
             var page = await api.ListUserStoryStatusesPageAsync(123, page: 2);
 
@@ -106,10 +105,9 @@ public sealed class UserStoryStatusTests
     public async Task ListUserStoryStatusesPage_RejectsInvalidArgumentsBeforeHttp()
     {
         var handler = new FakeHttpMessageHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new UserStoryApi(fixture.Transport);
 
             await Assert.ThrowsAsync<ArgumentException>(() => api.ListUserStoryStatusesPageAsync(0));
             await Assert.ThrowsAsync<ArgumentException>(() => api.ListUserStoryStatusesPageAsync(123, 0));
@@ -122,10 +120,9 @@ public sealed class UserStoryStatusTests
     public async Task ListUserStoryStatusesPage_RejectsMalformedRequiredStatusData()
     {
         var handler = StatusRoutes("[{\"id\":0,\"name\":\"Invalid\"}]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new UserStoryApi(fixture.Transport);
 
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(
                 () => api.ListUserStoryStatusesPageAsync(123));
@@ -145,10 +142,9 @@ public sealed class UserStoryStatusTests
                 ["x-pagination-count"] = "not-a-number",
                 ["x-pagination-next"] = "https://evil.example/userstory-statuses?page=8"
             });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new UserStoryApi(fixture.Transport);
 
             var page = await api.ListUserStoryStatusesPageAsync(123, page: 4);
 
@@ -164,10 +160,9 @@ public sealed class UserStoryStatusTests
     public async Task ListUserStoryStatusesPage_RejectsStatusFromAnotherProject()
     {
         var handler = StatusRoutes("[{\"id\":10,\"project\":999,\"name\":\"Wrong project\"}]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new UserStoryApi(fixture.Transport);
 
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(
                 () => api.ListUserStoryStatusesPageAsync(123));
@@ -180,12 +175,11 @@ public sealed class UserStoryStatusTests
     public async Task ListUserStoryStatusesPage_HonorsPreCancellation()
     {
         var handler = StatusRoutes("[]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         using (var cancellation = new CancellationTokenSource())
         {
             cancellation.Cancel();
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new UserStoryApi(fixture.Transport);
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
                 api.ListUserStoryStatusesPageAsync(123, cancellationToken: cancellation.Token));
@@ -203,10 +197,9 @@ public sealed class UserStoryStatusTests
                 "/api/v1/userstory-statuses",
                 "{\"detail\":\"status permission secret\"}",
                 HttpStatusCode.Forbidden);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var tools = new UserStoryTools(new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth)));
+            var tools = new UserStoryTools(new UserStoryApi(fixture.Transport));
 
             var exception = await Assert.ThrowsAsync<McpException>(() => tools.ListUserStoryStatuses(123));
 

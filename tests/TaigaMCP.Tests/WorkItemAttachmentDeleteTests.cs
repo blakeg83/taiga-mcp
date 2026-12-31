@@ -19,10 +19,9 @@ public sealed class WorkItemAttachmentDeleteApiTests
             HttpMethod.Delete,
             path,
             _ => new HttpResponseMessage(HttpStatusCode.NoContent));
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var receipt = await NewApi(handler, auth).DeleteAsync(kind, 901);
+            var receipt = await new WorkItemAttachmentApi(fixture.Transport).DeleteAsync(kind, 901);
 
             Assert.Equal(kind, receipt.Kind);
             Assert.Equal(901, receipt.AttachmentId);
@@ -42,10 +41,9 @@ public sealed class WorkItemAttachmentDeleteApiTests
     public async Task DeleteAsync_RejectsInvalidInputBeforeHttp(string kind, int attachmentId)
     {
         var handler = new FakeHttpMessageHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            await Assert.ThrowsAsync<ArgumentException>(() => NewApi(handler, auth).DeleteAsync(kind, attachmentId));
+            await Assert.ThrowsAsync<ArgumentException>(() => new WorkItemAttachmentApi(fixture.Transport).DeleteAsync(kind, attachmentId));
 
             Assert.Empty(handler.Requests);
         }
@@ -58,10 +56,9 @@ public sealed class WorkItemAttachmentDeleteApiTests
             HttpMethod.Delete,
             "/api/v1/tasks/attachments/901",
             _ => new HttpResponseMessage(HttpStatusCode.NoContent));
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var json = JsonSerializer.Deserialize<JsonElement>(await new WorkItemAttachmentTools(NewApi(handler, auth))
+            var json = JsonSerializer.Deserialize<JsonElement>(await new WorkItemAttachmentTools(new WorkItemAttachmentApi(fixture.Transport))
                 .DeleteWorkItemAttachment("task", 901));
 
             Assert.Equal("task", json.GetProperty("kind").GetString());
@@ -81,11 +78,10 @@ public sealed class WorkItemAttachmentDeleteApiTests
             "/api/v1/tasks/attachments/901",
             "{\"detail\":\"attachment deletion secret\"}",
             statusCode);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var error = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).DeleteAsync("task", 901));
+                new WorkItemAttachmentApi(fixture.Transport).DeleteAsync("task", 901));
 
             Assert.Equal(statusCode, error.StatusCode);
             Assert.Contains(((int)statusCode).ToString(), error.Message);
@@ -106,11 +102,10 @@ public sealed class WorkItemAttachmentDeleteApiTests
             "/api/v1/tasks/attachments/901",
             "{\"deleted\":true}",
             statusCode);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var error = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).DeleteAsync("task", 901));
+                new WorkItemAttachmentApi(fixture.Transport).DeleteAsync("task", 901));
 
             Assert.Equal(statusCode, error.StatusCode);
             Assert.Contains($"unexpected HTTP {(int)statusCode}", error.Message);
@@ -135,10 +130,9 @@ public sealed class WorkItemAttachmentDeleteApiTests
                 _ => Interlocked.Increment(ref deleteAttempts) == 1
                     ? new HttpResponseMessage(HttpStatusCode.Unauthorized)
                     : new HttpResponseMessage(HttpStatusCode.NoContent));
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var receipt = await NewApi(handler, auth).DeleteAsync("task", 901);
+            var receipt = await new WorkItemAttachmentApi(fixture.Transport).DeleteAsync("task", 901);
 
             Assert.True(receipt.Deleted);
             Assert.Equal(2, deleteAttempts);
@@ -153,11 +147,10 @@ public sealed class WorkItemAttachmentDeleteApiTests
             HttpMethod.Delete,
             "/api/v1/tasks/attachments/901",
             new HttpRequestException("synthetic deletion transport secret"));
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var error = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).DeleteAsync("task", 901));
+                new WorkItemAttachmentApi(fixture.Transport).DeleteAsync("task", 901));
 
             Assert.Contains("attachment write", error.Message);
             Assert.Contains("may already have applied", error.Message);
@@ -173,14 +166,13 @@ public sealed class WorkItemAttachmentDeleteApiTests
             HttpMethod.Delete,
             "/api/v1/tasks/attachments/901",
             _ => new HttpResponseMessage(HttpStatusCode.NoContent));
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         using (var cancellation = new CancellationTokenSource())
         {
             cancellation.Cancel();
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-                NewApi(handler, auth).DeleteAsync("task", 901, cancellation.Token));
+                new WorkItemAttachmentApi(fixture.Transport).DeleteAsync("task", 901, cancellation.Token));
 
             Assert.Empty(handler.Requests);
         }
@@ -194,19 +186,15 @@ public sealed class WorkItemAttachmentDeleteApiTests
             HttpMethod.Delete,
             "/api/v1/tasks/attachments/901",
             _ => new HttpResponseMessage(HttpStatusCode.NoContent) { Content = content });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var receipt = await NewApi(handler, auth).DeleteAsync("task", 901);
+            var receipt = await new WorkItemAttachmentApi(fixture.Transport).DeleteAsync("task", 901);
 
             Assert.True(receipt.Deleted);
             Assert.True(content.Disposed);
             Assert.Single(handler.Requests, request => request.Method == HttpMethod.Delete);
         }
     }
-
-    private static WorkItemAttachmentApi NewApi(FakeHttpMessageHandler handler, AuthClient auth)
-        => new(new TaigaTransport(new TestHttpClientFactory(handler), auth));
 
     private sealed class TrackingContent(string body) : StringContent(body)
     {

@@ -1,32 +1,23 @@
 using System.Net;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using TaigaMCP.Api;
 using TaigaMCP.Caching;
-using TaigaMCP.Config;
 using Xunit;
 
 namespace TaigaMCP.Tests;
 
 public sealed class MetadataCacheTests
 {
-    private static IssueMetadataCache Create(HttpMessageHandler handler, TimeProvider? clock = null)
-    {
-        var options = Options.Create(new TaigaOptions { Username = "synthetic", Password = "synthetic", MetadataTtlSeconds = 300 });
-        return new IssueMetadataCache(new TaigaTransport(new TestHttpClientFactory(handler),
-            new AuthClient(options, NullLogger<AuthClient>.Instance)), options, clock);
-    }
-
     [Theory]
     [InlineData(1)]
     [InlineData(64)]
     [InlineData(256)]
     public async Task WarmLookup_HasConstantClockBudgetAndNoHttp(int occupancy)
     {
-        using var handler = new FakeHttpMessageHandler()
+        var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, "/api/v1/issue-statuses", """[{"id":1,"name":"Ready"}]""");
         var clock = new ManualClock();
-        var cache = Create(handler.AddJsonRoute(HttpMethod.Post, "/api/v1/auth", """{"auth_token":"t"}"""), clock);
+        using var fixture = TaigaTestClient.Create(handler);
+        var cache = new IssueMetadataCache(fixture.Transport, clock: clock);
         for (var id = 1; id <= occupancy; id++)
             await cache.GetStatusesAsync(id);
 
@@ -43,11 +34,10 @@ public sealed class MetadataCacheTests
             .AddJsonRoute(HttpMethod.Get, "/api/v1/issues", """[{"id":42,"status":1}]""");
         foreach (var kind in new[] { "issue-statuses", "severities", "issue-types", "priorities" })
             handler.AddJsonRoute(HttpMethod.Get, $"/api/v1/{kind}", """[{"id":1,"name":"Ready"}]""");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var clock = new ManualClock();
-            var transport = new TaigaTransport(new TestHttpClientFactory(handler), auth);
+            var transport = fixture.Transport;
             var cache = new IssueMetadataCache(transport, clock: clock);
             var api = new IssueApi(transport, cache);
             await api.ListIssuesAsync(1, 1);
@@ -68,11 +58,12 @@ public sealed class MetadataCacheTests
     public async Task GetStatusesAsync_HitExpiryAndCallerMutation_UsesImmutableSnapshots()
     {
         var calls = 0;
-        using var handler = new AsyncHttpHandler((request, _) => Task.FromResult(
+        var handler = new AsyncHttpHandler((request, _) => Task.FromResult(
             request.RequestUri!.AbsolutePath.EndsWith("/auth") ? AuthenticationTests.Json("{\"auth_token\":\"t\"}") :
             AuthenticationTests.Json($"[{{\"id\":1,\"name\":\"Label {++calls}\"}}]")));
         var clock = new ManualClock();
-        var cache = Create(handler, clock);
+        using var fixture = TaigaTestClient.Create(handler);
+        var cache = new IssueMetadataCache(fixture.Transport, clock: clock);
         var first = await cache.GetStatusesAsync(1);
         Assert.Same(first, await cache.GetStatusesAsync(1));
         var mutableView = Assert.IsAssignableFrom<IDictionary<int, string>>(first);
@@ -90,7 +81,7 @@ public sealed class MetadataCacheTests
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var calls = 0;
-        using var handler = new AsyncHttpHandler(async (request, token) =>
+        var handler = new AsyncHttpHandler(async (request, token) =>
         {
             if (request.RequestUri!.AbsolutePath.EndsWith("/auth")) return AuthenticationTests.Json("{\"auth_token\":\"t\"}");
             Interlocked.Increment(ref calls);
@@ -101,7 +92,8 @@ public sealed class MetadataCacheTests
             }
             return AuthenticationTests.Json("[{\"id\":1,\"name\":\"Open\"}]");
         });
-        var cache = Create(handler);
+        using var fixture = TaigaTestClient.Create(handler);
+        var cache = new IssueMetadataCache(fixture.Transport);
         var first = cache.GetStatusesAsync(1);
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
         var same = cache.GetStatusesAsync(1);
@@ -126,7 +118,7 @@ public sealed class MetadataCacheTests
     {
         var calls = 0;
         using var cancellation = new CancellationTokenSource();
-        using var handler = new AsyncHttpHandler((request, token) =>
+        var handler = new AsyncHttpHandler((request, token) =>
         {
             if (request.RequestUri!.AbsolutePath.EndsWith("/auth")) return Task.FromResult(AuthenticationTests.Json("{\"auth_token\":\"t\"}"));
             if (++calls == 1)
@@ -136,7 +128,8 @@ public sealed class MetadataCacheTests
             }
             return Task.FromResult(AuthenticationTests.Json("[{\"id\":1,\"name\":\"Open\"}]"));
         });
-        var cache = Create(handler);
+        using var fixture = TaigaTestClient.Create(handler);
+        var cache = new IssueMetadataCache(fixture.Transport);
         if (cancel) await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cache.GetStatusesAsync(1, cancellation.Token));
         else await Assert.ThrowsAsync<TaigaRequestException>(() => cache.GetStatusesAsync(1));
         Assert.Equal("Open", (await cache.GetStatusesAsync(1))[1]);
@@ -147,11 +140,12 @@ public sealed class MetadataCacheTests
     public async Task GetStatusesAsync_ManyIdleProjects_EvictsOldEntries()
     {
         var calls = 0;
-        using var handler = new AsyncHttpHandler((request, _) => Task.FromResult(
+        var handler = new AsyncHttpHandler((request, _) => Task.FromResult(
             request.RequestUri!.AbsolutePath.EndsWith("/auth") ? AuthenticationTests.Json("{\"auth_token\":\"t\"}") :
             AuthenticationTests.Json($"[{{\"id\":1,\"name\":\"{++calls}\"}}]")));
         var clock = new ManualClock();
-        var cache = Create(handler, clock);
+        using var fixture = TaigaTestClient.Create(handler);
+        var cache = new IssueMetadataCache(fixture.Transport, clock: clock);
         for (var id = 1; id <= 257; id++)
         {
             await cache.GetStatusesAsync(id);

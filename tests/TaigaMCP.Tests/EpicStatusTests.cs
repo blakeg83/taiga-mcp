@@ -72,10 +72,9 @@ public sealed class EpicStatusTests
                 ["x-pagination-count"] = "4",
                 ["x-pagination-next"] = "/api/v1/epic-statuses?project=123&page=3"
             });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new EpicApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new EpicApi(fixture.Transport);
 
             var page = await api.ListEpicStatusesPageAsync(123, page: 2);
 
@@ -100,10 +99,9 @@ public sealed class EpicStatusTests
     public async Task ListEpicStatusesPage_RejectsInvalidArgumentsBeforeHttp()
     {
         var handler = new FakeHttpMessageHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new EpicApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new EpicApi(fixture.Transport);
 
             await Assert.ThrowsAsync<ArgumentException>(() => api.ListEpicStatusesPageAsync(0));
             await Assert.ThrowsAsync<ArgumentException>(() => api.ListEpicStatusesPageAsync(123, 0));
@@ -116,10 +114,9 @@ public sealed class EpicStatusTests
     public async Task ListEpicStatusesPage_RejectsMalformedRequiredStatusData()
     {
         var handler = StatusRoutes("[{\"id\":0,\"name\":\"Invalid\"}]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new EpicApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new EpicApi(fixture.Transport);
 
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(
                 () => api.ListEpicStatusesPageAsync(123));
@@ -139,10 +136,9 @@ public sealed class EpicStatusTests
                 ["x-pagination-count"] = "not-a-number",
                 ["x-pagination-next"] = "https://evil.example/epic-statuses?page=8"
             });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new EpicApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new EpicApi(fixture.Transport);
 
             var page = await api.ListEpicStatusesPageAsync(123, page: 4);
 
@@ -158,10 +154,9 @@ public sealed class EpicStatusTests
     public async Task ListEpicStatusesPage_RejectsStatusFromAnotherProject()
     {
         var handler = StatusRoutes("[{\"id\":30,\"project\":999,\"name\":\"Wrong project\"}]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new EpicApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new EpicApi(fixture.Transport);
 
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(
                 () => api.ListEpicStatusesPageAsync(123));
@@ -174,12 +169,11 @@ public sealed class EpicStatusTests
     public async Task ListEpicStatusesPage_HonorsPreCancellation()
     {
         var handler = StatusRoutes("[]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         using (var cancellation = new CancellationTokenSource())
         {
             cancellation.Cancel();
-            var api = new EpicApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new EpicApi(fixture.Transport);
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
                 api.ListEpicStatusesPageAsync(123, cancellationToken: cancellation.Token));
@@ -197,10 +191,9 @@ public sealed class EpicStatusTests
                 "/api/v1/epic-statuses",
                 "{\"detail\":\"status permission secret\"}",
                 HttpStatusCode.Forbidden);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new EpicApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new EpicApi(fixture.Transport);
 
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(
                 () => api.ListEpicStatusesPageAsync(123));

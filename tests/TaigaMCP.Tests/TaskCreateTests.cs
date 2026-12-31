@@ -18,10 +18,9 @@ public sealed class TaskCreateTests
                 {"id":203,"ref":17,"project":12,"subject":"Capture deployment checklist","user_story":null,"milestone":null,"version":2}
                 """,
                 HttpStatusCode.Created);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var task = await NewApi(handler, auth).CreateTaskAsync(12, "Capture deployment checklist");
+            var task = await NewApi(fixture.Transport).CreateTaskAsync(12, "Capture deployment checklist");
 
             Assert.Equal(203, task.Id);
             Assert.Equal(12, task.Project);
@@ -42,10 +41,9 @@ public sealed class TaskCreateTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Post, "/api/v1/tasks", TaskCreateFixtures.CreatedTask, HttpStatusCode.Created);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var task = await NewApi(handler, auth).CreateTaskAsync(
+            var task = await NewApi(fixture.Transport).CreateTaskAsync(
                 12,
                 "Implement saved-search endpoint",
                 milestoneId: 55,
@@ -73,10 +71,9 @@ public sealed class TaskCreateTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Post, "/api/v1/tasks", TaskCreateFixtures.CreatedTask, HttpStatusCode.Created);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            await NewApi(handler, auth).CreateTaskAsync(
+            await NewApi(fixture.Transport).CreateTaskAsync(
                 12,
                 "Capture deployment checklist",
                 description: "",
@@ -94,10 +91,9 @@ public sealed class TaskCreateTests
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, "/api/v1/userstories/102", TaskCreateFixtures.ParentStoryWithSprint)
             .AddJsonRoute(HttpMethod.Post, "/api/v1/tasks", TaskCreateFixtures.CreatedTask, HttpStatusCode.Created);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var task = await NewApi(handler, auth).CreateTaskAsync(
+            var task = await NewApi(fixture.Transport).CreateTaskAsync(
                 12,
                 "Implement saved-search endpoint",
                 userStoryId: 102,
@@ -127,10 +123,9 @@ public sealed class TaskCreateTests
                 {"id":205,"ref":19,"project":12,"subject":"Capture saved-search requirements","user_story":103,"milestone":null,"version":1}
                 """,
                 HttpStatusCode.Created);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var task = await NewApi(handler, auth).CreateTaskAsync(
+            var task = await NewApi(fixture.Transport).CreateTaskAsync(
                 12,
                 "Capture saved-search requirements",
                 userStoryId: 103);
@@ -160,10 +155,9 @@ public sealed class TaskCreateTests
         int? assignedTo)
     {
         var handler = new FakeHttpMessageHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = NewApi(handler, auth);
+            var api = NewApi(fixture.Transport);
 
             await Assert.ThrowsAsync<ArgumentException>(() => api.CreateTaskAsync(
                 projectId,
@@ -185,11 +179,10 @@ public sealed class TaskCreateTests
                 HttpMethod.Get,
                 "/api/v1/userstories/102",
                 TaskCreateFixtures.ParentStoryWithSprint.Replace("\"project\":12", "\"project\":99"));
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<ArgumentException>(() =>
-                NewApi(handler, auth).CreateTaskAsync(12, "Implement saved-search endpoint", userStoryId: 102));
+                NewApi(fixture.Transport).CreateTaskAsync(12, "Implement saved-search endpoint", userStoryId: 102));
 
             Assert.Contains("projectId", exception.Message);
             Assert.DoesNotContain(handler.Requests, item => item.Method == HttpMethod.Post && item.Uri.AbsolutePath.EndsWith("/tasks"));
@@ -201,11 +194,10 @@ public sealed class TaskCreateTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, "/api/v1/userstories/102", TaskCreateFixtures.ParentStoryWithSprint);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<ArgumentException>(() =>
-                NewApi(handler, auth).CreateTaskAsync(12, "Implement saved-search endpoint", userStoryId: 102, milestoneId: 56));
+                NewApi(fixture.Transport).CreateTaskAsync(12, "Implement saved-search endpoint", userStoryId: 102, milestoneId: 56));
 
             Assert.Contains("milestoneId", exception.Message);
             Assert.DoesNotContain(handler.Requests, item => item.Method == HttpMethod.Post && item.Uri.AbsolutePath.EndsWith("/tasks"));
@@ -217,11 +209,10 @@ public sealed class TaskCreateTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, "/api/v1/userstories/103", TaskCreateFixtures.ParentStoryWithoutSprint);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             await Assert.ThrowsAsync<ArgumentException>(() =>
-                NewApi(handler, auth).CreateTaskAsync(12, "Capture saved-search requirements", userStoryId: 103, milestoneId: 55));
+                NewApi(fixture.Transport).CreateTaskAsync(12, "Capture saved-search requirements", userStoryId: 103, milestoneId: 55));
 
             Assert.DoesNotContain(handler.Requests, item => item.Method == HttpMethod.Post && item.Uri.AbsolutePath.EndsWith("/tasks"));
         }
@@ -232,11 +223,10 @@ public sealed class TaskCreateTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, "/api/v1/userstories/102", "{\"detail\":\"secret parent data\"}", HttpStatusCode.Forbidden);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).CreateTaskAsync(12, "Implement saved-search endpoint", userStoryId: 102));
+                NewApi(fixture.Transport).CreateTaskAsync(12, "Implement saved-search endpoint", userStoryId: 102));
 
             Assert.Contains("403", exception.Message);
             Assert.Contains("permission denied", exception.Message);
@@ -254,11 +244,10 @@ public sealed class TaskCreateTests
                 "/api/v1/tasks",
                 "{\"status\":[\"secret status reason\"],\"assigned_to\":[\"secret assignee reason\"]}",
                 HttpStatusCode.BadRequest);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).CreateTaskAsync(12, "Capture deployment checklist", status: 11, assigned_to: 42));
+                NewApi(fixture.Transport).CreateTaskAsync(12, "Capture deployment checklist", status: 11, assigned_to: 42));
 
             Assert.Contains("status: rejected", exception.Message);
             Assert.Contains("assigned_to: rejected", exception.Message);
@@ -275,11 +264,10 @@ public sealed class TaskCreateTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Post, "/api/v1/tasks", "{\"detail\":\"secret task data\"}", statusCode);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).CreateTaskAsync(12, "Capture deployment checklist"));
+                NewApi(fixture.Transport).CreateTaskAsync(12, "Capture deployment checklist"));
 
             Assert.Contains(((int)statusCode).ToString(), exception.Message);
             Assert.Contains(category, exception.Message);
@@ -293,11 +281,10 @@ public sealed class TaskCreateTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddExceptionRoute(HttpMethod.Post, "/api/v1/tasks", new HttpRequestException("secret connection details"));
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).CreateTaskAsync(12, "Capture deployment checklist"));
+                NewApi(fixture.Transport).CreateTaskAsync(12, "Capture deployment checklist"));
 
             Assert.Contains("may already have applied", exception.Message);
             Assert.DoesNotContain("secret connection details", exception.Message);
@@ -310,20 +297,16 @@ public sealed class TaskCreateTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Post, "/api/v1/tasks", "{\"project\":12}", HttpStatusCode.Created);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).CreateTaskAsync(12, "Capture deployment checklist"));
+                NewApi(fixture.Transport).CreateTaskAsync(12, "Capture deployment checklist"));
 
             Assert.Contains("may already have applied", exception.Message);
             Assert.Single(handler.Requests, item => item.Method == HttpMethod.Post && item.Uri.AbsolutePath.EndsWith("/tasks"));
         }
     }
 
-    private static TaskApi NewApi(FakeHttpMessageHandler handler, AuthClient auth)
-    {
-        var transport = new TaigaTransport(new TestHttpClientFactory(handler), auth);
-        return new TaskApi(transport, new UserStoryApi(transport));
-    }
+    private static TaskApi NewApi(TaigaTransport transport)
+        => new TaskApi(transport, new UserStoryApi(transport));
 }

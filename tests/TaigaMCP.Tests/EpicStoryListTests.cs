@@ -147,10 +147,9 @@ public sealed class EpicStoryListApiTests
                 "/api/v1/epics/301/related_userstories",
                 EpicStoryListFixtures.Multiple,
                 headers: EpicStoryListFixtures.ContinuedPageHeaders);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var page = await NewApi(handler, auth).ListEpicUserStoriesPageAsync(301, page: 2);
+            var page = await new EpicApi(fixture.Transport).ListEpicUserStoriesPageAsync(301, page: 2);
 
             Assert.Equal(2, page.Page);
             Assert.Equal(3, page.Total);
@@ -176,10 +175,9 @@ public sealed class EpicStoryListApiTests
                 "/api/v1/epics/301/related_userstories",
                 EpicStoryListFixtures.CrossProject,
                 headers: EpicStoryListFixtures.FirstPageHeaders);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var page = await NewApi(handler, auth).ListEpicUserStoriesPageAsync(301);
+            var page = await new EpicApi(fixture.Transport).ListEpicUserStoriesPageAsync(301);
 
             var relationship = Assert.Single(page.Items);
             Assert.Equal(902, relationship.UserStoryId);
@@ -196,10 +194,9 @@ public sealed class EpicStoryListApiTests
                 HttpMethod.Get,
                 "/api/v1/epics/301/related_userstories",
                 EpicStoryListFixtures.Empty);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var page = await NewApi(handler, auth).ListEpicUserStoriesPageAsync(301);
+            var page = await new EpicApi(fixture.Transport).ListEpicUserStoriesPageAsync(301);
 
             Assert.Empty(page.Items);
             Assert.Equal(1, page.Page);
@@ -215,11 +212,10 @@ public sealed class EpicStoryListApiTests
     public async Task ListEpicUserStoriesAsync_RejectsNonpositiveInputsBeforeHttp(int epicId, int page)
     {
         var handler = new FakeHttpMessageHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             await Assert.ThrowsAsync<ArgumentException>(() =>
-                NewApi(handler, auth).ListEpicUserStoriesPageAsync(epicId, page));
+                new EpicApi(fixture.Transport).ListEpicUserStoriesPageAsync(epicId, page));
 
             Assert.Empty(handler.Requests);
         }
@@ -236,11 +232,10 @@ public sealed class EpicStoryListApiTests
                 HttpMethod.Get,
                 "/api/v1/epics/301/related_userstories",
                 responseBody);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).ListEpicUserStoriesPageAsync(301));
+                new EpicApi(fixture.Transport).ListEpicUserStoriesPageAsync(301));
 
             Assert.Contains("invalid epic", exception.Message, StringComparison.OrdinalIgnoreCase);
         }
@@ -254,11 +249,10 @@ public sealed class EpicStoryListApiTests
                 HttpMethod.Get,
                 "/api/v1/epics/301/related_userstories",
                 "[{\"epic\":302,\"user_story\":902,\"order\":1}]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).ListEpicUserStoriesPageAsync(301));
+                new EpicApi(fixture.Transport).ListEpicUserStoriesPageAsync(301));
 
             Assert.Contains("different epic", exception.Message);
         }
@@ -273,11 +267,10 @@ public sealed class EpicStoryListApiTests
                 "/api/v1/epics/301/related_userstories",
                 "{\"detail\":\"synthetic relationship secret\"}",
                 HttpStatusCode.Forbidden);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).ListEpicUserStoriesPageAsync(301));
+                new EpicApi(fixture.Transport).ListEpicUserStoriesPageAsync(301));
 
             Assert.Contains("403", exception.Message);
             Assert.Contains("permission denied", exception.Message);
@@ -293,11 +286,10 @@ public sealed class EpicStoryListApiTests
                 HttpMethod.Get,
                 "/api/v1/epics/301/related_userstories",
                 new IOException("synthetic relationship transport secret"));
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).ListEpicUserStoriesPageAsync(301));
+                new EpicApi(fixture.Transport).ListEpicUserStoriesPageAsync(301));
 
             Assert.Contains("transport failure", exception.Message);
             Assert.DoesNotContain("synthetic relationship transport secret", exception.Message);
@@ -312,21 +304,17 @@ public sealed class EpicStoryListApiTests
                 HttpMethod.Get,
                 "/api/v1/epics/301/related_userstories",
                 EpicStoryListFixtures.Single);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         using (var cancellation = new CancellationTokenSource())
         {
             cancellation.Cancel();
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-                NewApi(handler, auth).ListEpicUserStoriesPageAsync(301, cancellationToken: cancellation.Token));
+                new EpicApi(fixture.Transport).ListEpicUserStoriesPageAsync(301, cancellationToken: cancellation.Token));
 
             Assert.Empty(handler.Requests);
         }
     }
-
-    private static EpicApi NewApi(FakeHttpMessageHandler handler, AuthClient auth)
-        => new(new TaigaTransport(new TestHttpClientFactory(handler), auth));
 }
 
 public sealed class EpicStoryListToolTests
@@ -340,11 +328,10 @@ public sealed class EpicStoryListToolTests
                 "/api/v1/epics/301/related_userstories",
                 EpicStoryListFixtures.Single,
                 headers: EpicStoryListFixtures.SinglePageHeaders);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var json = JsonSerializer.Deserialize<JsonElement>(
-                await new EpicTools(NewApi(handler, auth)).ListEpicUserStories(301));
+                await new EpicTools(new EpicApi(fixture.Transport)).ListEpicUserStories(301));
 
             Assert.Equal(1, json.GetProperty("page").GetInt32());
             Assert.Equal(102, json.GetProperty("items")[0].GetProperty("user_story_id").GetInt32());
@@ -354,7 +341,4 @@ public sealed class EpicStoryListToolTests
             Assert.False(json.GetProperty("has_more").GetBoolean());
         }
     }
-
-    private static EpicApi NewApi(FakeHttpMessageHandler handler, AuthClient auth)
-        => new(new TaigaTransport(new TestHttpClientFactory(handler), auth));
 }

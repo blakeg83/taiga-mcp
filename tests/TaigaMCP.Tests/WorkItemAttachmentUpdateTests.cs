@@ -17,13 +17,12 @@ public sealed class WorkItemAttachmentUpdateTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Patch, path, AttachmentUpdateFixtures.Updated);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         using (var fields = JsonDocument.Parse("""
             {"description":"","order":0,"is_deprecated":false}
             """))
         {
-            var attachment = await NewApi(handler, auth).UpdateAsync(kind, 901, fields.RootElement);
+            var attachment = await new WorkItemAttachmentApi(fixture.Transport).UpdateAsync(kind, 901, fields.RootElement);
 
             Assert.Equal(901, attachment.Id);
             Assert.Equal(123, attachment.Project);
@@ -54,11 +53,10 @@ public sealed class WorkItemAttachmentUpdateTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Patch, "/api/v1/tasks/attachments/901", AttachmentUpdateFixtures.Updated);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         using (var fields = JsonDocument.Parse("""{"description":"Only this field"}"""))
         {
-            await NewApi(handler, auth).UpdateAsync("task", 901, fields.RootElement);
+            await new WorkItemAttachmentApi(fixture.Transport).UpdateAsync("task", 901, fields.RootElement);
 
             var request = Assert.Single(handler.Requests, item => item.Uri.AbsolutePath != "/api/v1/auth");
             var payload = JsonSerializer.Deserialize<JsonElement>(request.Body);
@@ -77,12 +75,11 @@ public sealed class WorkItemAttachmentUpdateTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Patch, "/api/v1/tasks/attachments/901", AttachmentUpdateFixtures.Updated);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         using (var fields = JsonDocument.Parse(fieldsJson))
         {
             await Assert.ThrowsAsync<ArgumentException>(() =>
-                NewApi(handler, auth).UpdateAsync("task", 901, fields.RootElement));
+                new WorkItemAttachmentApi(fixture.Transport).UpdateAsync("task", 901, fields.RootElement));
 
             Assert.Empty(handler.Requests);
         }
@@ -93,11 +90,10 @@ public sealed class WorkItemAttachmentUpdateTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Patch, "/api/v1/tasks/attachments/901", AttachmentUpdateFixtures.Updated);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         using (var fields = JsonDocument.Parse("""{"order":0}"""))
         {
-            var result = JsonSerializer.Deserialize<JsonElement>(await new WorkItemAttachmentTools(NewApi(handler, auth))
+            var result = JsonSerializer.Deserialize<JsonElement>(await new WorkItemAttachmentTools(new WorkItemAttachmentApi(fixture.Transport))
                 .UpdateWorkItemAttachment("task", 901, fields.RootElement));
 
             Assert.Equal(901, result.GetProperty("id").GetInt32());
@@ -112,12 +108,11 @@ public sealed class WorkItemAttachmentUpdateTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Patch, "/api/v1/tasks/attachments/901", "{\"id\":901,\"project\":123,\"object_id\":42,\"order\":\"invalid\"}");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         using (var fields = JsonDocument.Parse("""{"order":0}"""))
         {
             var error = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).UpdateAsync("task", 901, fields.RootElement));
+                new WorkItemAttachmentApi(fixture.Transport).UpdateAsync("task", 901, fields.RootElement));
 
             Assert.Contains("may already have applied", error.Message);
             Assert.Single(handler.Requests, item => item.Uri.AbsolutePath == "/api/v1/tasks/attachments/901");
@@ -137,12 +132,11 @@ public sealed class WorkItemAttachmentUpdateTests
                 "/api/v1/tasks/attachments/901",
                 "{\"detail\":\"attachment update secret\"}",
                 statusCode);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         using (var fields = JsonDocument.Parse("""{"order":0}"""))
         {
             var error = await Assert.ThrowsAsync<ModelContextProtocol.McpException>(() =>
-                new WorkItemAttachmentTools(NewApi(handler, auth))
+                new WorkItemAttachmentTools(new WorkItemAttachmentApi(fixture.Transport))
                     .UpdateWorkItemAttachment("task", 901, fields.RootElement));
 
             Assert.Contains(((int)statusCode).ToString(), error.Message);
@@ -156,15 +150,14 @@ public sealed class WorkItemAttachmentUpdateTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Patch, "/api/v1/tasks/attachments/901", AttachmentUpdateFixtures.Updated);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         using (var fields = JsonDocument.Parse("""{"order":0}"""))
         using (var cancellation = new CancellationTokenSource())
         {
             cancellation.Cancel();
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-                NewApi(handler, auth).UpdateAsync("task", 901, fields.RootElement, cancellation.Token));
+                new WorkItemAttachmentApi(fixture.Transport).UpdateAsync("task", 901, fields.RootElement, cancellation.Token));
 
             Assert.Empty(handler.Requests);
         }
@@ -188,11 +181,10 @@ public sealed class WorkItemAttachmentUpdateTests
                     {
                         Content = new StringContent(AttachmentUpdateFixtures.Updated, System.Text.Encoding.UTF8, "application/json")
                     });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         using (var fields = JsonDocument.Parse("""{"order":0}"""))
         {
-            var attachment = await NewApi(handler, auth).UpdateAsync("task", 901, fields.RootElement);
+            var attachment = await new WorkItemAttachmentApi(fixture.Transport).UpdateAsync("task", 901, fields.RootElement);
 
             Assert.Equal(901, attachment.Id);
             Assert.Equal(2, patchAttempts);
@@ -208,20 +200,16 @@ public sealed class WorkItemAttachmentUpdateTests
                 HttpMethod.Patch,
                 "/api/v1/tasks/attachments/901",
                 new HttpRequestException("synthetic connection drop"));
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         using (var fields = JsonDocument.Parse("""{"order":0}"""))
         {
             var error = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).UpdateAsync("task", 901, fields.RootElement));
+                new WorkItemAttachmentApi(fixture.Transport).UpdateAsync("task", 901, fields.RootElement));
 
             Assert.Contains("may already have applied", error.Message);
             Assert.Single(handler.Requests, request => request.Uri.AbsolutePath == "/api/v1/tasks/attachments/901");
         }
     }
-
-    private static WorkItemAttachmentApi NewApi(FakeHttpMessageHandler handler, AuthClient auth)
-        => new(new TaigaTransport(new TestHttpClientFactory(handler), auth));
 }
 
 internal static class AttachmentUpdateFixtures

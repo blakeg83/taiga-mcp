@@ -14,10 +14,9 @@ public sealed class EpicCreateTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Post, "/api/v1/epics", EpicCreateFixtures.CreatedEpic, HttpStatusCode.Created);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var epic = await NewApi(handler, auth).CreateEpicAsync(123, "Saved search experience");
+            var epic = await new EpicApi(fixture.Transport).CreateEpicAsync(123, "Saved search experience");
 
             Assert.Equal(301, epic.Id);
             Assert.Equal(12, epic.Ref);
@@ -44,11 +43,10 @@ public sealed class EpicCreateTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Post, "/api/v1/epics", EpicCreateFixtures.CreatedEpic, HttpStatusCode.Created);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             const string description = "  Group saved-search delivery work.  ";
-            var epic = await NewApi(handler, auth).CreateEpicAsync(
+            var epic = await new EpicApi(fixture.Transport).CreateEpicAsync(
                 123,
                 "Saved search experience",
                 description,
@@ -80,10 +78,9 @@ public sealed class EpicCreateTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Post, "/api/v1/epics", EpicCreateFixtures.CreatedEpic, HttpStatusCode.Created);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            await NewApi(handler, auth).CreateEpicAsync(123, "Saved search experience", description: "", tags: []);
+            await new EpicApi(fixture.Transport).CreateEpicAsync(123, "Saved search experience", description: "", tags: []);
 
             using var body = JsonDocument.Parse(Assert.Single(handler.Requests, item => item.Method == HttpMethod.Post && item.Uri.AbsolutePath.EndsWith("/epics")).Body);
             Assert.Equal("", body.RootElement.GetProperty("description").GetString());
@@ -103,10 +100,9 @@ public sealed class EpicCreateTests
         int? assignedTo)
     {
         var handler = new FakeHttpMessageHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            await Assert.ThrowsAsync<ArgumentException>(() => NewApi(handler, auth).CreateEpicAsync(
+            await Assert.ThrowsAsync<ArgumentException>(() => new EpicApi(fixture.Transport).CreateEpicAsync(
                 projectId,
                 subject,
                 status: status,
@@ -123,11 +119,10 @@ public sealed class EpicCreateTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Post, "/api/v1/epics", "{\"detail\":\"secret epic data\"}", statusCode);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).CreateEpicAsync(123, "Saved search experience"));
+                new EpicApi(fixture.Transport).CreateEpicAsync(123, "Saved search experience"));
 
             Assert.Contains(((int)statusCode).ToString(), exception.Message);
             Assert.Contains(category, exception.Message);
@@ -141,11 +136,10 @@ public sealed class EpicCreateTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddExceptionRoute(HttpMethod.Post, "/api/v1/epics", new IOException("synthetic timeout details"));
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).CreateEpicAsync(123, "Saved search experience"));
+                new EpicApi(fixture.Transport).CreateEpicAsync(123, "Saved search experience"));
 
             Assert.Contains("may already have applied", exception.Message);
             Assert.DoesNotContain("synthetic timeout details", exception.Message);
@@ -161,11 +155,10 @@ public sealed class EpicCreateTests
                 HttpMethod.Post,
                 "/api/v1/epics",
                 new TaskCanceledException("Synthetic HttpClient timeout", new TimeoutException("secret timeout details")));
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<McpException>(() =>
-                new EpicTools(NewApi(handler, auth)).CreateEpic(123, "Saved search experience"));
+                new EpicTools(new EpicApi(fixture.Transport)).CreateEpic(123, "Saved search experience"));
 
             Assert.Contains("timed out", exception.Message);
             Assert.Contains("may already have applied", exception.Message);
@@ -178,14 +171,13 @@ public sealed class EpicCreateTests
     public async Task CreateEpicAsync_PreservesCallerCancellation()
     {
         var handler = new FakeHttpMessageHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         using (var cancellation = new CancellationTokenSource())
         {
             cancellation.Cancel();
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-                NewApi(handler, auth).CreateEpicAsync(123, "Saved search experience", cancellationToken: cancellation.Token));
+                new EpicApi(fixture.Transport).CreateEpicAsync(123, "Saved search experience", cancellationToken: cancellation.Token));
 
             Assert.Empty(handler.Requests);
         }
@@ -196,17 +188,13 @@ public sealed class EpicCreateTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Post, "/api/v1/epics", "{\"project\":123}", HttpStatusCode.Created);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).CreateEpicAsync(123, "Saved search experience"));
+                new EpicApi(fixture.Transport).CreateEpicAsync(123, "Saved search experience"));
 
             Assert.Contains("may already have applied", exception.Message);
             Assert.Single(handler.Requests, item => item.Method == HttpMethod.Post && item.Uri.AbsolutePath.EndsWith("/epics"));
         }
     }
-
-    private static EpicApi NewApi(FakeHttpMessageHandler handler, AuthClient auth)
-        => new(new TaigaTransport(new TestHttpClientFactory(handler), auth));
 }

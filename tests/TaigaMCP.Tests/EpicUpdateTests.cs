@@ -44,16 +44,15 @@ public sealed class EpicUpdateApiTests
     public async Task UpdateEpicAsync_SendsOnlyRequestedFieldsAndMapsAuthoritativeDetail(string fixtureName)
     {
         var handler = CreateUpdateHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var epic = fixtureName switch
             {
-                "status-only" => await NewApi(handler, auth).UpdateEpicAsync(301, 4, status: 7),
-                "unassignment" => await NewApi(handler, auth).UpdateEpicAsync(301, 4, clearFields: ["assigned_to"]),
-                "empty-description-and-tags" => await NewApi(handler, auth).UpdateEpicAsync(301, 4, description: "", tags: []),
-                "color-change" => await NewApi(handler, auth).UpdateEpicAsync(301, 4, color: "#336699"),
-                "comment-only" => await NewApi(handler, auth).UpdateEpicAsync(301, 4, comment: "Delivery complete."),
+                "status-only" => await new EpicApi(fixture.Transport).UpdateEpicAsync(301, 4, status: 7),
+                "unassignment" => await new EpicApi(fixture.Transport).UpdateEpicAsync(301, 4, clearFields: ["assigned_to"]),
+                "empty-description-and-tags" => await new EpicApi(fixture.Transport).UpdateEpicAsync(301, 4, description: "", tags: []),
+                "color-change" => await new EpicApi(fixture.Transport).UpdateEpicAsync(301, 4, color: "#336699"),
+                "comment-only" => await new EpicApi(fixture.Transport).UpdateEpicAsync(301, 4, comment: "Delivery complete."),
                 _ => throw new InvalidOperationException($"Unknown fixture '{fixtureName}'.")
             };
 
@@ -73,10 +72,9 @@ public sealed class EpicUpdateApiTests
     public async Task UpdateEpicAsync_DuplicateClearsRemainExplicitAtVersionZero()
     {
         var handler = CreateUpdateHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = NewApi(handler, auth);
+            var api = new EpicApi(fixture.Transport);
             await api.UpdateEpicAsync(301, 0, description: "", tags: [],
                 clearFields: ["assigned_to", "assigned_to"]);
 
@@ -103,10 +101,9 @@ public sealed class EpicUpdateApiTests
     public async Task UpdateEpicAsync_RejectsInvalidInputsBeforeHttp(string scenario)
     {
         var handler = new FakeHttpMessageHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = NewApi(handler, auth);
+            var api = new EpicApi(fixture.Transport);
 
             await Assert.ThrowsAsync<ArgumentException>(() => scenario switch
             {
@@ -142,11 +139,10 @@ public sealed class EpicUpdateApiTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Patch, "/api/v1/epics/301", errorBody, statusCode);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).UpdateEpicAsync(301, 4, status: 7));
+                new EpicApi(fixture.Transport).UpdateEpicAsync(301, 4, status: 7));
 
             Assert.Contains(expectedStatus, exception.Message);
             Assert.Contains(expectedDetail, exception.Message, StringComparison.OrdinalIgnoreCase);
@@ -164,10 +160,9 @@ public sealed class EpicUpdateApiTests
                 HttpMethod.Patch,
                 "/api/v1/epics/301",
                 EpicUpdateFixtures.AcceptedStaleVersionResponse);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var epic = await NewApi(handler, auth).UpdateEpicAsync(301, 3, status: 7);
+            var epic = await new EpicApi(fixture.Transport).UpdateEpicAsync(301, 3, status: 7);
 
             Assert.Equal(5, epic.Version);
             Assert.Single(handler.Requests, request => request.Method == HttpMethod.Patch);
@@ -196,10 +191,9 @@ public sealed class EpicUpdateApiTests
                         Content = new StringContent(response, System.Text.Encoding.UTF8, "application/json")
                     };
                 });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = NewApi(handler, auth);
+            var api = new EpicApi(fixture.Transport);
             var statuses = await api.ListEpicStatusesAsync(123);
             var closedStatus = Assert.Single(statuses, status => status.IsClosed == true);
             var openStatus = Assert.Single(statuses, status => status.IsClosed == false);
@@ -230,11 +224,10 @@ public sealed class EpicUpdateApiTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddTextRoute(HttpMethod.Patch, "/api/v1/epics/301", "not json");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).UpdateEpicAsync(301, 4, status: 7));
+                new EpicApi(fixture.Transport).UpdateEpicAsync(301, 4, status: 7));
 
             Assert.Contains("may already have applied", exception.Message);
             Assert.Single(handler.Requests, request => request.Method == HttpMethod.Patch);
@@ -246,11 +239,10 @@ public sealed class EpicUpdateApiTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Patch, "/api/v1/epics/301", "{\"version\":5}");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).UpdateEpicAsync(301, 4, status: 7));
+                new EpicApi(fixture.Transport).UpdateEpicAsync(301, 4, status: 7));
 
             Assert.Contains("may already have applied", exception.Message);
             Assert.Single(handler.Requests, request => request.Method == HttpMethod.Patch);
@@ -266,11 +258,10 @@ public sealed class EpicUpdateApiTests
                 HttpMethod.Patch,
                 "/api/v1/epics/301",
                 new IOException("secret synthetic-token"));
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).UpdateEpicAsync(301, 4, status: 7));
+                new EpicApi(fixture.Transport).UpdateEpicAsync(301, 4, status: 7));
 
             Assert.Contains("transport failure", exception.Message, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("may already have applied", exception.Message);
@@ -283,21 +274,17 @@ public sealed class EpicUpdateApiTests
     public async Task UpdateEpicAsync_HonorsPreCancellationBeforeHttp()
     {
         var handler = new FakeHttpMessageHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         using (var cancellation = new CancellationTokenSource())
         {
             cancellation.Cancel();
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-                NewApi(handler, auth).UpdateEpicAsync(301, 4, status: 7, cancellationToken: cancellation.Token));
+                new EpicApi(fixture.Transport).UpdateEpicAsync(301, 4, status: 7, cancellationToken: cancellation.Token));
 
             Assert.DoesNotContain(handler.Requests, request => request.Method == HttpMethod.Patch);
         }
     }
-
-    private static EpicApi NewApi(FakeHttpMessageHandler handler, AuthClient auth)
-        => new(new TaigaTransport(new TestHttpClientFactory(handler), auth));
 
     private static FakeHttpMessageHandler CreateUpdateHandler()
         => new FakeHttpMessageHandler()

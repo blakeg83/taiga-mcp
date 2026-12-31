@@ -17,10 +17,9 @@ public sealed class WorkItemAttachmentDetailTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, path, AttachmentDetailFixtures.Detail);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var attachment = await NewApi(handler, auth).GetAsync(kind, 901);
+            var attachment = await new WorkItemAttachmentApi(fixture.Transport).GetAsync(kind, 901);
 
             Assert.Equal(901, attachment.Id);
             Assert.Equal(123, attachment.Project);
@@ -55,10 +54,9 @@ public sealed class WorkItemAttachmentDetailTests
                 HttpMethod.Get,
                 "/api/v1/tasks/attachments/902",
                 AttachmentDetailFixtures.NullableDetail);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var result = JsonSerializer.Deserialize<JsonElement>(await new WorkItemAttachmentTools(NewApi(handler, auth))
+            var result = JsonSerializer.Deserialize<JsonElement>(await new WorkItemAttachmentTools(new WorkItemAttachmentApi(fixture.Transport))
                 .GetWorkItemAttachment("task", 902));
 
             Assert.Equal(902, result.GetProperty("id").GetInt32());
@@ -78,10 +76,9 @@ public sealed class WorkItemAttachmentDetailTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, "/api/v1/tasks/attachments/901", AttachmentDetailFixtures.Detail);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            await Assert.ThrowsAsync<ArgumentException>(() => NewApi(handler, auth).GetAsync(kind, 901));
+            await Assert.ThrowsAsync<ArgumentException>(() => new WorkItemAttachmentApi(fixture.Transport).GetAsync(kind, 901));
             Assert.Empty(handler.Requests);
         }
     }
@@ -91,10 +88,9 @@ public sealed class WorkItemAttachmentDetailTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, "/api/v1/tasks/attachments/901", AttachmentDetailFixtures.Detail);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            await Assert.ThrowsAsync<ArgumentException>(() => NewApi(handler, auth).GetAsync("task", 0));
+            await Assert.ThrowsAsync<ArgumentException>(() => new WorkItemAttachmentApi(fixture.Transport).GetAsync("task", 0));
             Assert.Empty(handler.Requests);
         }
     }
@@ -107,11 +103,10 @@ public sealed class WorkItemAttachmentDetailTests
                 HttpMethod.Get,
                 "/api/v1/epics/attachments/901",
                 "{\"id\":902,\"project\":123,\"object_id\":42}");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var error = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).GetAsync("epic", 901));
+                new WorkItemAttachmentApi(fixture.Transport).GetAsync("epic", 901));
 
             Assert.Contains("unexpected id", error.Message);
         }
@@ -125,11 +120,10 @@ public sealed class WorkItemAttachmentDetailTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, "/api/v1/tasks/attachments/901", response);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).GetAsync("task", 901));
+                new WorkItemAttachmentApi(fixture.Transport).GetAsync("task", 901));
         }
     }
 
@@ -141,11 +135,10 @@ public sealed class WorkItemAttachmentDetailTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, "/api/v1/tasks/attachments/901", response);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).GetAsync("task", 901));
+                new WorkItemAttachmentApi(fixture.Transport).GetAsync("task", 901));
         }
     }
 
@@ -154,14 +147,13 @@ public sealed class WorkItemAttachmentDetailTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, "/api/v1/epics/attachments/901", AttachmentDetailFixtures.Detail);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         using (var cancellation = new CancellationTokenSource())
         {
             cancellation.Cancel();
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-                NewApi(handler, auth).GetAsync("epic", 901, cancellation.Token));
+                new WorkItemAttachmentApi(fixture.Transport).GetAsync("epic", 901, cancellation.Token));
 
             Assert.Empty(handler.Requests);
         }
@@ -178,11 +170,10 @@ public sealed class WorkItemAttachmentDetailTests
                 "/api/v1/tasks/attachments/901",
                 "{\"detail\":\"attachment secret\"}",
                 statusCode);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var error = await Assert.ThrowsAsync<ModelContextProtocol.McpException>(() =>
-                new WorkItemAttachmentTools(NewApi(handler, auth))
+                new WorkItemAttachmentTools(new WorkItemAttachmentApi(fixture.Transport))
                     .GetWorkItemAttachment("task", 901));
 
             Assert.Contains(((int)statusCode).ToString(), error.Message);
@@ -199,20 +190,16 @@ public sealed class WorkItemAttachmentDetailTests
                 HttpMethod.Get,
                 "/api/v1/tasks/attachments/901",
                 new HttpRequestException("transport secret"));
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var error = await Assert.ThrowsAsync<ModelContextProtocol.McpException>(() =>
-                new WorkItemAttachmentTools(NewApi(handler, auth))
+                new WorkItemAttachmentTools(new WorkItemAttachmentApi(fixture.Transport))
                     .GetWorkItemAttachment("task", 901));
 
             Assert.Contains("transport failure", error.Message);
             Assert.DoesNotContain("transport secret", error.Message);
         }
     }
-
-    private static WorkItemAttachmentApi NewApi(FakeHttpMessageHandler handler, AuthClient auth)
-        => new(new TaigaTransport(new TestHttpClientFactory(handler), auth));
 }
 
 internal static class AttachmentDetailFixtures

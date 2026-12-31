@@ -16,10 +16,9 @@ public sealed class WorkItemCommentReadTests
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, "/api/v1/history/issue/42", WorkItemHistoryFixtures.VisibilityPage,
                 headers: new Dictionary<string, string> { ["x-pagination-count"] = "7" });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var page = await NewApi(handler, auth).ListWorkItemCommentsPageAsync(WorkItemKind.issue, 42);
+            var page = await new WorkItemHistoryApi(fixture.Transport).ListWorkItemCommentsPageAsync(WorkItemKind.issue, 42);
             Assert.Equal(7, page.Total);
             Assert.Equal(["visible", "last"], page.Items.Select(item => item.Id));
             Assert.Equal("  **Markdown**  ", page.Items[0].Comment);
@@ -40,10 +39,9 @@ public sealed class WorkItemCommentReadTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, "/api/v1/history/userstory/102", WorkItemHistoryFixtures.CommentsPage);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var page = await NewApi(handler, auth).ListWorkItemCommentsPageAsync(
+            var page = await new WorkItemHistoryApi(fixture.Transport).ListWorkItemCommentsPageAsync(
                 WorkItemKind.user_story,
                 102,
                 page: 1);
@@ -95,10 +93,9 @@ public sealed class WorkItemCommentReadTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, $"/api/v1/history/{route}/{id}", "[]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var items = await NewApi(handler, auth).ListWorkItemCommentsAsync(kind, id, page: 2);
+            var items = await new WorkItemHistoryApi(fixture.Transport).ListWorkItemCommentsAsync(kind, id, page: 2);
 
             Assert.Empty(items);
             var request = Assert.Single(handler.Requests, item => item.Method == HttpMethod.Get);
@@ -121,10 +118,9 @@ public sealed class WorkItemCommentReadTests
                     ["x-pagination-next"] = "https://fake.taiga.test/api/v1/history/issue/42?type=comment&page=2",
                     ["x-paginated"] = "true"
                 });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var page = await NewApi(handler, auth).ListWorkItemCommentsPageAsync(WorkItemKind.issue, 42);
+            var page = await new WorkItemHistoryApi(fixture.Transport).ListWorkItemCommentsPageAsync(WorkItemKind.issue, 42);
 
             Assert.Empty(page.Items);
             Assert.Equal(3, page.Total);
@@ -138,10 +134,9 @@ public sealed class WorkItemCommentReadTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, "/api/v1/history/userstory/102", WorkItemHistoryFixtures.PaginatedBody);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var page = await NewApi(handler, auth).ListWorkItemCommentsPageAsync(WorkItemKind.user_story, 102);
+            var page = await new WorkItemHistoryApi(fixture.Transport).ListWorkItemCommentsPageAsync(WorkItemKind.user_story, 102);
 
             Assert.Equal(3, page.Total);
             Assert.Equal(2, page.NextPage);
@@ -159,10 +154,9 @@ public sealed class WorkItemCommentReadTests
                 "/api/v1/history/task/203",
                 "{\"count\":1,\"next\":null,\"results\":[]}",
                 headers: new Dictionary<string, string> { ["x-paginated"] = "true" });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var page = await NewApi(handler, auth).ListWorkItemCommentsPageAsync(WorkItemKind.task, 203);
+            var page = await new WorkItemHistoryApi(fixture.Transport).ListWorkItemCommentsPageAsync(WorkItemKind.task, 203);
 
             Assert.Equal(1, page.Total);
             Assert.Null(page.NextPage);
@@ -179,10 +173,9 @@ public sealed class WorkItemCommentReadTests
                 "/api/v1/history/task/203",
                 "{\"count\":3,\"next\":\"https://fake.taiga.test/api/v1/history/task/203?type=comment&page=2\",\"results\":[]}",
                 headers: new Dictionary<string, string> { ["x-paginated"] = "true" });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var page = await NewApi(handler, auth).ListWorkItemCommentsPageAsync(WorkItemKind.task, 203);
+            var page = await new WorkItemHistoryApi(fixture.Transport).ListWorkItemCommentsPageAsync(WorkItemKind.task, 203);
 
             Assert.Equal(3, page.Total);
             Assert.Equal(2, page.NextPage);
@@ -198,10 +191,9 @@ public sealed class WorkItemCommentReadTests
                 HttpMethod.Get,
                 "/api/v1/history/task/203",
                 "{\"count\":1,\"next\":null,\"results\":[{\"id\":\"last\",\"comment\":\"Done\",\"created_at\":\"2026-09-28T12:00:00Z\"}]}");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var page = await NewApi(handler, auth).ListWorkItemCommentsPageAsync(WorkItemKind.task, 203);
+            var page = await new WorkItemHistoryApi(fixture.Transport).ListWorkItemCommentsPageAsync(WorkItemKind.task, 203);
 
             Assert.Equal(1, page.Total);
             Assert.Null(page.NextPage);
@@ -217,10 +209,9 @@ public sealed class WorkItemCommentReadTests
                 HttpMethod.Get,
                 "/api/v1/history/epic/301",
                 "{\"count\":\"three\",\"next\":\"not-a-page\",\"results\":[{\"id\":\"visible\",\"comment\":\"Kept\",\"created_at\":\"2026-09-28T12:00:00Z\"}]}");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var page = await NewApi(handler, auth).ListWorkItemCommentsPageAsync(WorkItemKind.epic, 301);
+            var page = await new WorkItemHistoryApi(fixture.Transport).ListWorkItemCommentsPageAsync(WorkItemKind.epic, 301);
 
             Assert.Single(page.Items);
             Assert.Null(page.Total);
@@ -243,10 +234,9 @@ public sealed class WorkItemCommentReadTests
                     ["x-pagination-next"] = "2",
                     ["x-paginated"] = "true"
                 });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var page = await NewApi(handler, auth).ListWorkItemCommentsPageAsync(WorkItemKind.task, 203);
+            var page = await new WorkItemHistoryApi(fixture.Transport).ListWorkItemCommentsPageAsync(WorkItemKind.task, 203);
 
             Assert.Empty(page.Items);
             Assert.Null(page.Total);
@@ -263,11 +253,10 @@ public sealed class WorkItemCommentReadTests
                 HttpMethod.Get,
                 "/api/v1/history/issue/42",
                 "[{\"id\":\"visible\",\"comment\":\"Missing timestamp\"}]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).ListWorkItemCommentsPageAsync(WorkItemKind.issue, 42));
+                new WorkItemHistoryApi(fixture.Transport).ListWorkItemCommentsPageAsync(WorkItemKind.issue, 42));
 
             Assert.Contains("created_at", exception.Message);
         }
@@ -279,11 +268,10 @@ public sealed class WorkItemCommentReadTests
     public async Task ListWorkItemCommentsPage_RejectsInvalidInputsBeforeHttp(int id, int page)
     {
         var handler = new FakeHttpMessageHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             await Assert.ThrowsAsync<ArgumentException>(() =>
-                NewApi(handler, auth).ListWorkItemCommentsPageAsync(WorkItemKind.issue, id, page));
+                new WorkItemHistoryApi(fixture.Transport).ListWorkItemCommentsPageAsync(WorkItemKind.issue, id, page));
 
             Assert.Empty(handler.Requests);
         }
@@ -293,11 +281,10 @@ public sealed class WorkItemCommentReadTests
     public async Task ListWorkItemCommentsPage_RejectsUndefinedKindBeforeHttp()
     {
         var handler = new FakeHttpMessageHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             await Assert.ThrowsAsync<ArgumentException>(() =>
-                NewApi(handler, auth).ListWorkItemCommentsPageAsync((WorkItemKind)99, 42));
+                new WorkItemHistoryApi(fixture.Transport).ListWorkItemCommentsPageAsync((WorkItemKind)99, 42));
 
             Assert.Empty(handler.Requests);
         }
@@ -312,11 +299,10 @@ public sealed class WorkItemCommentReadTests
                 "/api/v1/history/epic/301",
                 "{\"detail\":\"history secret\"}",
                 HttpStatusCode.Forbidden);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).ListWorkItemCommentsPageAsync(WorkItemKind.epic, 301));
+                new WorkItemHistoryApi(fixture.Transport).ListWorkItemCommentsPageAsync(WorkItemKind.epic, 301));
 
             Assert.Contains("403", exception.Message);
             Assert.Contains("permission denied", exception.Message);
@@ -333,11 +319,10 @@ public sealed class WorkItemCommentReadTests
                 "/api/v1/history/issue/42",
                 "{\"detail\":\"private history\"}",
                 HttpStatusCode.NotFound);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).ListWorkItemCommentsPageAsync(WorkItemKind.issue, 42));
+                new WorkItemHistoryApi(fixture.Transport).ListWorkItemCommentsPageAsync(WorkItemKind.issue, 42));
 
             Assert.Contains("404", exception.Message);
             Assert.Contains("resource not found", exception.Message);
@@ -350,14 +335,13 @@ public sealed class WorkItemCommentReadTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, "/api/v1/history/issue/42", "[]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         using (var cancellation = new CancellationTokenSource())
         {
             cancellation.Cancel();
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-                NewApi(handler, auth).ListWorkItemCommentsPageAsync(
+                new WorkItemHistoryApi(fixture.Transport).ListWorkItemCommentsPageAsync(
                     WorkItemKind.issue,
                     42,
                     cancellationToken: cancellation.Token));
@@ -375,18 +359,14 @@ public sealed class WorkItemCommentReadTests
                 HttpMethod.Get,
                 "/api/v1/history/issue/42",
                 _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var page = await NewApi(handler, auth).ListWorkItemCommentsPageAsync(WorkItemKind.issue, 42);
+            var page = await new WorkItemHistoryApi(fixture.Transport).ListWorkItemCommentsPageAsync(WorkItemKind.issue, 42);
 
             Assert.True(content.Disposed);
             Assert.Equal("entry", Assert.Single(page.Items).Id);
         }
     }
-
-    private static WorkItemHistoryApi NewApi(FakeHttpMessageHandler handler, AuthClient auth)
-        => new(new TaigaTransport(new TestHttpClientFactory(handler), auth));
 
     private sealed class TrackingContent(string body) : StringContent(body, Encoding.UTF8, "application/json")
     {

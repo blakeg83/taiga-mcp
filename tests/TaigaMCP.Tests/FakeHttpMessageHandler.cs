@@ -22,6 +22,13 @@ public sealed class FakeHttpMessageHandler : HttpMessageHandler
     private readonly ConcurrentQueue<RecordedHttpRequest> _requests = [];
 
     public IReadOnlyList<RecordedHttpRequest> Requests => _requests.ToArray();
+    public bool IsDisposed { get; private set; }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) IsDisposed = true;
+        base.Dispose(disposing);
+    }
 
     public FakeHttpMessageHandler AddJsonRoute(
         HttpMethod method,
@@ -64,6 +71,7 @@ public sealed class FakeHttpMessageHandler : HttpMessageHandler
         HttpRequestMessage request,
         CancellationToken cancellationToken)
     {
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
         var bodyBytes = request.Content is null
             ? []
             : await request.Content.ReadAsByteArrayAsync(cancellationToken);
@@ -121,17 +129,28 @@ public sealed class FakeHttpMessageHandler : HttpMessageHandler
     }
 }
 
-public static class TaigaTestClient
+// The fixture owns authentication and the shared handler. Each transport call
+// owns its factory client, which must leave that handler available for reuse.
+internal sealed class TaigaTestClient : IDisposable
 {
     public const string BaseUrl = "https://fake.taiga.test/api/v1/";
     public const string Token = "synthetic-token";
 
-    public static (HttpClient Client, AuthClient Auth) Create(FakeHttpMessageHandler handler)
+    private readonly HttpMessageHandler _handler;
+    private readonly AuthClient _auth;
+
+    public TaigaTransport Transport { get; }
+
+    public static TaigaTestClient Create(HttpMessageHandler handler) => new(handler);
+
+    private TaigaTestClient(HttpMessageHandler handler)
     {
-        handler.AddJsonRoute(
-            HttpMethod.Post,
-            "/api/v1/auth",
-            $"{{\"auth_token\":\"{Token}\",\"refresh\":\"synthetic-refresh\"}}");
+        _handler = handler;
+        if (handler is FakeHttpMessageHandler fake)
+            fake.AddJsonRoute(
+                HttpMethod.Post,
+                "/api/v1/auth",
+                $"{{\"auth_token\":\"{Token}\",\"refresh\":\"synthetic-refresh\"}}");
 
         var options = Microsoft.Extensions.Options.Options.Create(new TaigaOptions
         {
@@ -139,17 +158,23 @@ public static class TaigaTestClient
             Username = "synthetic-user",
             Password = "synthetic-password"
         });
-        var auth = new AuthClient(options, Microsoft.Extensions.Logging.Abstractions.NullLogger<AuthClient>.Instance);
-        var client = new HttpClient(handler) { BaseAddress = new Uri(BaseUrl) };
-        client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        return (client, auth);
+        _auth = new AuthClient(options, Microsoft.Extensions.Logging.Abstractions.NullLogger<AuthClient>.Instance);
+        Transport = new TaigaTransport(new TestHttpClientFactory(handler), _auth);
+    }
+
+    public void Dispose()
+    {
+        _auth.Dispose();
+        _handler.Dispose();
     }
 }
 
 public sealed class TestHttpClientFactory(HttpMessageHandler handler) : IHttpClientFactory
 {
-    public HttpClient CreateClient(string name) => new(handler, disposeHandler: false)
+    public HttpClient CreateClient(string name)
     {
-        BaseAddress = new Uri(TaigaTestClient.BaseUrl)
-    };
+        var client = new HttpClient(handler, disposeHandler: false) { BaseAddress = new Uri(TaigaTestClient.BaseUrl) };
+        client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        return client;
+    }
 }

@@ -63,10 +63,9 @@ public sealed class StatusFieldTests
     {
         var route = resource.Replace(" ", "");
         var handler = new FakeHttpMessageHandler().AddJsonRoute(HttpMethod.Get, $"/api/v1/{route}-statuses", body);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var transport = new TaigaTransport(new TestHttpClientFactory(handler), auth);
+            var transport = fixture.Transport;
             var json = resource switch
             {
                 "task" => await new TaskTools(new TaskApi(transport)).ListTaskStatuses(123),

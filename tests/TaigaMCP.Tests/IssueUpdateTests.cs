@@ -15,10 +15,9 @@ public sealed class IssueUpdateTests
     public async Task UpdateIssueAsync_UsesPresenceAwareAssignmentPayload(string assignmentCase)
     {
         var handler = CreateUpdateHandler(assignmentCase == "clear" ? null : assignmentCase == "set" ? 99 : null);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var transport = new TaigaTransport(new TestHttpClientFactory(handler), auth);
+            var transport = fixture.Transport;
             var api = new IssueApi(transport, new IssueMetadataCache(transport));
 
             _ = assignmentCase switch
@@ -56,10 +55,9 @@ public sealed class IssueUpdateTests
     public async Task UpdateIssueAsync_DuplicateClearsRemainExplicitAtVersionZero()
     {
         var handler = CreateUpdateHandler(null);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var transport = new TaigaTransport(new TestHttpClientFactory(handler), auth);
+            var transport = fixture.Transport;
             var api = new IssueApi(transport, new IssueMetadataCache(transport));
             await api.UpdateIssueAsync(42, 0, description: "", tags: [],
                 clearFields: ["assigned_to", "assigned_to"]);
@@ -83,10 +81,9 @@ public sealed class IssueUpdateTests
     public async Task UpdateIssueAsync_RejectsInvalidInputsBeforeHttp(string scenario)
     {
         var handler = new FakeHttpMessageHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var transport = new TaigaTransport(new TestHttpClientFactory(handler), auth);
+            var transport = fixture.Transport;
             var api = new IssueApi(transport, new IssueMetadataCache(transport));
 
             var exception = await Assert.ThrowsAsync<ArgumentException>(() => scenario switch
@@ -111,10 +108,9 @@ public sealed class IssueUpdateTests
     public async Task UpdateIssueAsync_AllowsExplicitClearAsTheOnlyChange()
     {
         var handler = CreateUpdateHandler(null);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var transport = new TaigaTransport(new TestHttpClientFactory(handler), auth);
+            var transport = fixture.Transport;
             var api = new IssueApi(transport, new IssueMetadataCache(transport));
 
             await api.UpdateIssueAsync(42, version: 7, clearFields: ["assigned_to"]);
@@ -131,10 +127,9 @@ public sealed class IssueUpdateTests
     public async Task UpdateIssueAsync_AllowsCommentOnlyUpdateWithoutSubject()
     {
         var handler = CreateUpdateHandler(null);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var transport = new TaigaTransport(new TestHttpClientFactory(handler), auth);
+            var transport = fixture.Transport;
             var api = new IssueApi(transport, new IssueMetadataCache(transport));
 
             await api.UpdateIssueAsync(42, version: 7, comment: "Returned to triage.");
@@ -161,10 +156,9 @@ public sealed class IssueUpdateTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Patch, "/api/v1/issues/42", errorBody, statusCode);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var transport = new TaigaTransport(new TestHttpClientFactory(handler), auth);
+            var transport = fixture.Transport;
             var api = new IssueApi(transport, new IssueMetadataCache(transport));
 
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
@@ -185,10 +179,9 @@ public sealed class IssueUpdateTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddTextRoute(HttpMethod.Patch, "/api/v1/issues/42", body);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var transport = new TaigaTransport(new TestHttpClientFactory(handler), auth);
+            var transport = fixture.Transport;
             var api = new IssueApi(transport, new IssueMetadataCache(transport));
 
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
@@ -205,10 +198,9 @@ public sealed class IssueUpdateTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddExceptionRoute(HttpMethod.Patch, "/api/v1/issues/42", new HttpRequestException("secret synthetic-token"));
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var transport = new TaigaTransport(new TestHttpClientFactory(handler), auth);
+            var transport = fixture.Transport;
             var api = new IssueApi(transport, new IssueMetadataCache(transport));
 
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>

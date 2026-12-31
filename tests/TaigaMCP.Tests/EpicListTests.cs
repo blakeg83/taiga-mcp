@@ -61,10 +61,9 @@ public sealed class EpicListTests
                 ["x-pagination-count"] = "4",
                 ["x-pagination-next"] = "/api/v1/epics?page=3"
             });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var page = await NewApi(handler, auth).ListEpicsPageAsync(
+            var page = await new EpicApi(fixture.Transport).ListEpicsPageAsync(
                 123,
                 new EpicListOptions
                 {
@@ -103,10 +102,9 @@ public sealed class EpicListTests
     public async Task ListEpicsPage_ExplicitStatusesAndIncludeClosedOverrideDefaultFilter()
     {
         var handler = EpicRoutes("[]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = NewApi(handler, auth);
+            var api = new EpicApi(fixture.Transport);
             await api.ListEpicsPageAsync(123, new EpicListOptions { StatusIds = [8] });
             await api.ListEpicsPageAsync(123, new EpicListOptions { IncludeClosed = true });
             await api.ListEpicsPageAsync(123, new EpicListOptions());
@@ -133,10 +131,9 @@ public sealed class EpicListTests
                     _ => throw new InvalidOperationException($"Unexpected epic query: {request.Uri.Query}")
                 };
             });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = NewApi(handler, auth);
+            var api = new EpicApi(fixture.Transport);
             var open = Assert.Single((await api.ListEpicsPageAsync(123, new EpicListOptions())).Items);
             var closed = Assert.Single((await api.ListEpicsPageAsync(123, new EpicListOptions { StatusIds = [8] })).Items);
 
@@ -152,10 +149,9 @@ public sealed class EpicListTests
     public async Task ListEpicsPage_RejectsNonpositiveProjectAndPageBeforeHttp(int projectId, int page)
     {
         var handler = EpicRoutes("[]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            await Assert.ThrowsAsync<ArgumentException>(() => NewApi(handler, auth).ListEpicsPageAsync(
+            await Assert.ThrowsAsync<ArgumentException>(() => new EpicApi(fixture.Transport).ListEpicsPageAsync(
                 projectId,
                 new EpicListOptions { Page = page }));
 
@@ -167,10 +163,9 @@ public sealed class EpicListTests
     public async Task ListEpicsPage_RejectsInvalidFilterIdsBeforeHttp()
     {
         var handler = EpicRoutes("[]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = NewApi(handler, auth);
+            var api = new EpicApi(fixture.Transport);
             await Assert.ThrowsAsync<ArgumentException>(() => api.ListEpicsPageAsync(
                 123,
                 new EpicListOptions { StatusIds = [0] }));
@@ -186,10 +181,9 @@ public sealed class EpicListTests
     public async Task ListEpicsPage_PreservesNumericStatusWhenInlineLabelIsUnavailable()
     {
         var handler = EpicRoutes("[{\"id\":301,\"ref\":12,\"project\":123,\"status\":99,\"status_extra_info\":null}]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var epic = Assert.Single(await NewApi(handler, auth).ListEpicsAsync(123));
+            var epic = Assert.Single(await new EpicApi(fixture.Transport).ListEpicsAsync(123));
 
             Assert.Equal(99, epic.StatusId);
             Assert.Null(epic.Status);
@@ -211,10 +205,9 @@ public sealed class EpicListTests
                     ["x-pagination-count"] = "not-a-number",
                     ["x-pagination-next"] = "https://evil.example/epics?page=8"
                 });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var page = await NewApi(handler, auth).ListEpicsPageAsync(
+            var page = await new EpicApi(fixture.Transport).ListEpicsPageAsync(
                 123,
                 new EpicListOptions { Page = 4 });
 
@@ -235,11 +228,10 @@ public sealed class EpicListTests
                 "/api/v1/epics",
                 "{\"detail\":\"secret epic credentials\"}",
                 HttpStatusCode.Forbidden);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var error = await Assert.ThrowsAsync<ModelContextProtocol.McpException>(() =>
-                new EpicTools(NewApi(handler, auth)).ListEpics(123));
+                new EpicTools(new EpicApi(fixture.Transport)).ListEpics(123));
 
             Assert.Contains("403", error.Message);
             Assert.Contains("permission denied", error.Message);
@@ -252,10 +244,9 @@ public sealed class EpicListTests
     public async Task ListEpicsPage_RejectsMalformedListResponse()
     {
         var handler = EpicRoutes("{\"not\":\"an array\"}");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var error = await Assert.ThrowsAsync<TaigaRequestException>(() => NewApi(handler, auth).ListEpicsAsync(123));
+            var error = await Assert.ThrowsAsync<TaigaRequestException>(() => new EpicApi(fixture.Transport).ListEpicsAsync(123));
 
             Assert.Contains("invalid epic list", error.Message);
         }
@@ -265,10 +256,9 @@ public sealed class EpicListTests
     public async Task ListEpicsTool_ReturnsEnvelopeWithExplicitNullPaginationValues()
     {
         var handler = EpicRoutes(EpicListFixtures.OpenAndClosed);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var json = JsonSerializer.Deserialize<JsonElement>(await new EpicTools(NewApi(handler, auth))
+            var json = JsonSerializer.Deserialize<JsonElement>(await new EpicTools(new EpicApi(fixture.Transport))
                 .ListEpics(123, page: 4));
 
             Assert.Equal(JsonValueKind.Object, json.ValueKind);
@@ -280,9 +270,6 @@ public sealed class EpicListTests
             Assert.False(json.GetProperty("items")[1].TryGetProperty("assigned_to", out _));
         }
     }
-
-    private static EpicApi NewApi(FakeHttpMessageHandler handler, AuthClient auth)
-        => new(new TaigaTransport(new TestHttpClientFactory(handler), auth));
 
     private static FakeHttpMessageHandler EpicRoutes(
         string epics,

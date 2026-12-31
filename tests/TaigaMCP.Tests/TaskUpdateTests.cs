@@ -63,10 +63,9 @@ public sealed class TaskUpdateTests
     public async Task UpdateTaskAsync_UsesPresenceAwareAssignmentPayload(string assignmentCase)
     {
         var handler = CreateUpdateHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = NewApi(handler, auth);
+            var api = NewApi(fixture.Transport);
             _ = assignmentCase switch
             {
                 "omitted" => await api.UpdateTaskAsync(203, 2, description: "Changed"),
@@ -99,10 +98,9 @@ public sealed class TaskUpdateTests
     public async Task UpdateTaskAsync_SendsExplicitFalseEmptyValuesAndDoesNotTouchParentOrSprint()
     {
         var handler = CreateUpdateHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var task = await NewApi(handler, auth).UpdateTaskAsync(
+            var task = await NewApi(fixture.Transport).UpdateTaskAsync(
                 203,
                 version: 2,
                 subject: "Unblocked task",
@@ -132,10 +130,9 @@ public sealed class TaskUpdateTests
     public async Task UpdateTaskAsync_AllowsCommentOnlyUpdate()
     {
         var handler = CreateUpdateHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            await NewApi(handler, auth).UpdateTaskAsync(203, version: 2, comment: "Progress noted.");
+            await NewApi(fixture.Transport).UpdateTaskAsync(203, version: 2, comment: "Progress noted.");
 
             var patch = Assert.Single(handler.Requests, request => request.Method == HttpMethod.Patch);
             using var body = JsonDocument.Parse(patch.Body);
@@ -148,10 +145,9 @@ public sealed class TaskUpdateTests
     public async Task UpdateTaskAsync_DuplicateClearsRemainExplicitAtVersionZero()
     {
         var handler = CreateUpdateHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = NewApi(handler, auth);
+            var api = NewApi(fixture.Transport);
             await api.UpdateTaskAsync(203, 0, description: "", tags: [],
                 clearFields: ["assigned_to", "assigned_to"]);
 
@@ -178,10 +174,9 @@ public sealed class TaskUpdateTests
     public async Task UpdateTaskAsync_RejectsInvalidInputsBeforeHttp(string scenario)
     {
         var handler = new FakeHttpMessageHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = NewApi(handler, auth);
+            var api = NewApi(fixture.Transport);
             await Assert.ThrowsAsync<ArgumentException>(() => scenario switch
             {
                 "id" => api.UpdateTaskAsync(0, 2, description: "Changed"),
@@ -215,11 +210,10 @@ public sealed class TaskUpdateTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Patch, "/api/v1/tasks/203", errorBody, statusCode);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).UpdateTaskAsync(203, version: 2, status: 11));
+                NewApi(fixture.Transport).UpdateTaskAsync(203, version: 2, status: 11));
 
             Assert.Contains(expectedStatus, exception.Message);
             Assert.Contains(expectedDetail, exception.Message, StringComparison.OrdinalIgnoreCase);
@@ -234,11 +228,10 @@ public sealed class TaskUpdateTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddTextRoute(HttpMethod.Patch, "/api/v1/tasks/203", "not json");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).UpdateTaskAsync(203, version: 2, status: 11));
+                NewApi(fixture.Transport).UpdateTaskAsync(203, version: 2, status: 11));
 
             Assert.Contains("may already have applied", exception.Message);
             Assert.Single(handler.Requests, request => request.Method == HttpMethod.Patch);
@@ -253,11 +246,10 @@ public sealed class TaskUpdateTests
                 HttpMethod.Patch,
                 "/api/v1/tasks/203",
                 new HttpRequestException("secret synthetic-token"));
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).UpdateTaskAsync(203, version: 2, status: 11));
+                NewApi(fixture.Transport).UpdateTaskAsync(203, version: 2, status: 11));
 
             Assert.Contains("transport failure", exception.Message, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("may already have applied", exception.Message);
@@ -266,11 +258,8 @@ public sealed class TaskUpdateTests
         }
     }
 
-    private static TaskApi NewApi(FakeHttpMessageHandler handler, AuthClient auth)
-    {
-        var transport = new TaigaTransport(new TestHttpClientFactory(handler), auth);
-        return new TaskApi(transport, new UserStoryApi(transport));
-    }
+    private static TaskApi NewApi(TaigaTransport transport)
+        => new TaskApi(transport, new UserStoryApi(transport));
 
     private static FakeHttpMessageHandler CreateUpdateHandler()
         => new FakeHttpMessageHandler()

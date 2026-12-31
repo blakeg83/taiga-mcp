@@ -35,7 +35,7 @@ public sealed class McpCancellationTests
         await using var clientOutput = toClient.Reader.AsStream();
         var builder = Host.CreateApplicationBuilder();
         builder.Services.AddSingleton<IHttpClientFactory>(new TestHttpClientFactory(handler));
-        builder.Services.AddSingleton(new AuthClient(Options.Create(new TaigaOptions { Username = "synthetic", Password = "synthetic" }), NullLogger<AuthClient>.Instance));
+        builder.Services.AddSingleton(_ => new AuthClient(Options.Create(new TaigaOptions { Username = "synthetic", Password = "synthetic" }), NullLogger<AuthClient>.Instance));
         builder.Services.AddSingleton<TaigaTransport>();
         builder.Services.AddSingleton<ProjectApi>();
         builder.Services.AddMcpServer().WithStreamServerTransport(serverInput, serverOutput).WithTools<ProjectTools>();

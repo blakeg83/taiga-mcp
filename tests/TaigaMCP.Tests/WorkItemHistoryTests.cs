@@ -14,10 +14,9 @@ public sealed class WorkItemHistoryTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, "/api/v1/history/issue/42", WorkItemHistoryFixtures.VisibilityPage);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var page = await NewApi(handler, auth).ListWorkItemHistoryPageAsync(WorkItemKind.issue, 42);
+            var page = await new WorkItemHistoryApi(fixture.Transport).ListWorkItemHistoryPageAsync(WorkItemKind.issue, 42);
             Assert.Equal(["date", "visible", "actor", "blank", "last"], page.Items.Select(item => item.Id));
             Assert.Equal("  **Markdown**  ", page.Items[1].Comment);
             Assert.Equal("t2", page.Items[0].DeleteCommentDate);
@@ -36,10 +35,9 @@ public sealed class WorkItemHistoryTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, "/api/v1/history/issue/42", WorkItemHistoryFixtures.FullHistoryPage);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var page = await NewApi(handler, auth).ListWorkItemHistoryPageAsync(WorkItemKind.issue, 42);
+            var page = await new WorkItemHistoryApi(fixture.Transport).ListWorkItemHistoryPageAsync(WorkItemKind.issue, 42);
 
             Assert.Equal(3, page.Items.Count);
             var change = page.Items[0];
@@ -85,10 +83,9 @@ public sealed class WorkItemHistoryTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, $"/api/v1/history/{route}/{id}", "[]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var page = await NewApi(handler, auth).ListWorkItemHistoryPageAsync(kind, id, page: 2);
+            var page = await new WorkItemHistoryApi(fixture.Transport).ListWorkItemHistoryPageAsync(kind, id, page: 2);
 
             Assert.Empty(page.Items);
             var request = Assert.Single(handler.Requests, item => item.Method == HttpMethod.Get);
@@ -107,10 +104,9 @@ public sealed class WorkItemHistoryTests
                 """
                 {"count":3,"next":"https://fake.taiga.test/api/v1/history/task/203?page=2","results":[{"id":"entry","type":2,"created_at":"2026-09-28T12:00:00Z"}]}
                 """);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var page = await NewApi(handler, auth).ListWorkItemHistoryPageAsync(WorkItemKind.task, 203);
+            var page = await new WorkItemHistoryApi(fixture.Transport).ListWorkItemHistoryPageAsync(WorkItemKind.task, 203);
 
             Assert.Equal(3, page.Total);
             Assert.Equal(2, page.NextPage);
@@ -133,10 +129,9 @@ public sealed class WorkItemHistoryTests
                     ["x-pagination-next"] = "https://fake.taiga.test/api/v1/history/epic/301?page=2",
                     ["x-paginated"] = "true"
                 });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var page = await NewApi(handler, auth).ListWorkItemHistoryPageAsync(WorkItemKind.epic, 301);
+            var page = await new WorkItemHistoryApi(fixture.Transport).ListWorkItemHistoryPageAsync(WorkItemKind.epic, 301);
 
             Assert.Empty(page.Items);
             Assert.Equal(4, page.Total);
@@ -181,10 +176,9 @@ public sealed class WorkItemHistoryTests
                   }
                 ]
                 """);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var page = await NewApi(handler, auth).ListWorkItemHistoryPageAsync(WorkItemKind.issue, 42);
+            var page = await new WorkItemHistoryApi(fixture.Transport).ListWorkItemHistoryPageAsync(WorkItemKind.issue, 42);
 
             Assert.Equal(2, page.Items.Count);
             var escaped = Assert.Single(page.Items, item => item.Id == "escaped-deleted");
@@ -213,11 +207,10 @@ public sealed class WorkItemHistoryTests
                 "/api/v1/history/task/203",
                 "{\"detail\":\"history secret\"}",
                 HttpStatusCode.Forbidden);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).ListWorkItemHistoryPageAsync(WorkItemKind.task, 203));
+                new WorkItemHistoryApi(fixture.Transport).ListWorkItemHistoryPageAsync(WorkItemKind.task, 203));
 
             Assert.Contains("403", exception.Message);
             Assert.Contains("permission denied", exception.Message);
@@ -233,11 +226,10 @@ public sealed class WorkItemHistoryTests
                 HttpMethod.Get,
                 "/api/v1/history/issue/42",
                 "[{\"id\":\"entry\",\"type\":\"change\",\"created_at\":\"2026-09-28T12:00:00Z\"}]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).ListWorkItemHistoryPageAsync(WorkItemKind.issue, 42));
+                new WorkItemHistoryApi(fixture.Transport).ListWorkItemHistoryPageAsync(WorkItemKind.issue, 42));
 
             Assert.Contains("type", exception.Message);
         }
@@ -249,11 +241,10 @@ public sealed class WorkItemHistoryTests
     public async Task ListWorkItemHistoryPage_RejectsInvalidInputsBeforeHttp(int id, int page)
     {
         var handler = new FakeHttpMessageHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             await Assert.ThrowsAsync<ArgumentException>(() =>
-                NewApi(handler, auth).ListWorkItemHistoryPageAsync(WorkItemKind.issue, id, page));
+                new WorkItemHistoryApi(fixture.Transport).ListWorkItemHistoryPageAsync(WorkItemKind.issue, id, page));
 
             Assert.Empty(handler.Requests);
         }
@@ -264,14 +255,13 @@ public sealed class WorkItemHistoryTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, "/api/v1/history/issue/42", "[]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         using (var cancellation = new CancellationTokenSource())
         {
             cancellation.Cancel();
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-                NewApi(handler, auth).ListWorkItemHistoryPageAsync(
+                new WorkItemHistoryApi(fixture.Transport).ListWorkItemHistoryPageAsync(
                     WorkItemKind.issue,
                     42,
                     cancellationToken: cancellation.Token));
@@ -289,18 +279,14 @@ public sealed class WorkItemHistoryTests
                 HttpMethod.Get,
                 "/api/v1/history/issue/42",
                 _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var page = await NewApi(handler, auth).ListWorkItemHistoryPageAsync(WorkItemKind.issue, 42);
+            var page = await new WorkItemHistoryApi(fixture.Transport).ListWorkItemHistoryPageAsync(WorkItemKind.issue, 42);
 
             Assert.True(content.Disposed);
             Assert.Equal("entry", Assert.Single(page.Items).Id);
         }
     }
-
-    private static WorkItemHistoryApi NewApi(FakeHttpMessageHandler handler, AuthClient auth)
-        => new(new TaigaTransport(new TestHttpClientFactory(handler), auth));
 
     private sealed class TrackingContent(string body) : StringContent(body, Encoding.UTF8, "application/json")
     {

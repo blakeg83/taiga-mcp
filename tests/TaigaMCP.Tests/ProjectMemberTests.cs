@@ -14,10 +14,9 @@ public sealed class ProjectMemberTests
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, "/api/v1/memberships",
                 """[{"id":501,"project":123,"user":null},{"id":502,"project":456,"full_name":"secret"}]""");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new ProjectApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new ProjectApi(fixture.Transport);
             var error = await Assert.ThrowsAsync<TaigaRequestException>(() => api.ListProjectMembersPageAsync(123, 2));
             Assert.Contains("different project", error.Message);
             Assert.DoesNotContain("secret", error.Message);
@@ -63,10 +62,9 @@ public sealed class ProjectMemberTests
                     ["x-pagination-next"] = "/api/v1/memberships?project=123&page=3",
                     ["x-paginated"] = "true"
                 });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new ProjectApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new ProjectApi(fixture.Transport);
 
             var page = await api.ListProjectMembersPageAsync(123, page: 2);
 
@@ -113,10 +111,9 @@ public sealed class ProjectMemberTests
     public async Task ListProjectMembersAsync_RejectsInvalidInputBeforeHttp(int projectId, int page)
     {
         var handler = new FakeHttpMessageHandler().AddJsonRoute(HttpMethod.Get, "/api/v1/memberships", "[]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new ProjectApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new ProjectApi(fixture.Transport);
 
             await Assert.ThrowsAsync<ArgumentException>(() => api.ListProjectMembersAsync(projectId, page));
 
@@ -132,10 +129,9 @@ public sealed class ProjectMemberTests
                 HttpMethod.Get,
                 "/api/v1/memberships",
                 "[{\"id\":0,\"project\":123,\"user\":42}]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new ProjectApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new ProjectApi(fixture.Transport);
 
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() => api.ListProjectMembersAsync(123));
 
@@ -152,10 +148,9 @@ public sealed class ProjectMemberTests
                 "/api/v1/memberships",
                 "{\"detail\":\"membership secret\"}",
                 HttpStatusCode.Forbidden);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new ProjectApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new ProjectApi(fixture.Transport);
 
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() => api.ListProjectMembersAsync(123));
 
@@ -170,10 +165,9 @@ public sealed class ProjectMemberTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, "/api/v1/memberships", "[]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new ProjectApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new ProjectApi(fixture.Transport);
 
             var page = await api.ListProjectMembersPageAsync(123, page: 4);
 
@@ -190,12 +184,11 @@ public sealed class ProjectMemberTests
     public async Task ListProjectMembersAsync_PropagatesCancellationBeforeHttp()
     {
         var handler = new FakeHttpMessageHandler().AddJsonRoute(HttpMethod.Get, "/api/v1/memberships", "[]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         using (var cancellation = new CancellationTokenSource())
         {
             cancellation.Cancel();
-            var api = new ProjectApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new ProjectApi(fixture.Transport);
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => api.ListProjectMembersAsync(123, cancellationToken: cancellation.Token));
 

@@ -51,10 +51,9 @@ public sealed class UserStoryDetailTests
         else
             handler.AddJsonRoute(HttpMethod.Get, statuses, scenario == "unavailable" ? "[]" : """[{"id":7,"name":"Loaded"}]""");
 
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new UserStoryApi(fixture.Transport);
             var token = cancellation.Token;
             Task<Models.UserStoryDetailDto> RunAsync() => operation switch
             {
@@ -120,10 +119,9 @@ public sealed class UserStoryDetailTests
                   "future_field":"ignored"
                 }
                 """);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new UserStoryApi(fixture.Transport);
 
             var story = await api.GetUserStoryAsync(102);
 
@@ -167,10 +165,9 @@ public sealed class UserStoryDetailTests
                   "version":4
                 }
                 """);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var story = await new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth))
+            var story = await new UserStoryApi(fixture.Transport)
                 .GetUserStoryAsync(102);
 
             Assert.NotNull(story.Points);
@@ -189,10 +186,9 @@ public sealed class UserStoryDetailTests
                 HttpMethod.Get,
                 "/api/v1/userstories/102",
                 """{"id":102,"project":12,"status":7,"status_extra_info":{"name":"Ready"},"points":{"7":23},"total_points":0.5,"version":4}""");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var tools = new UserStoryTools(new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth)));
+            var tools = new UserStoryTools(new UserStoryApi(fixture.Transport));
 
             using var json = JsonDocument.Parse(await tools.GetUserStory(102));
             var story = json.RootElement;
@@ -213,10 +209,9 @@ public sealed class UserStoryDetailTests
                 HttpMethod.Get,
                 "/api/v1/userstories/103",
                 """{"id":103,"project":12,"status":7,"status_extra_info":{"name":"Ready"},"points":{"7":22},"total_points":0,"version":1}""");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new UserStoryApi(fixture.Transport);
 
             var unestimated = await api.GetUserStoryAsync(102);
             var zeroPoint = await api.GetUserStoryAsync(103);
@@ -238,11 +233,10 @@ public sealed class UserStoryDetailTests
                 HttpMethod.Get,
                 "/api/v1/userstories/102",
                 $"{{\"id\":102,\"version\":1,\"points\":{pointsJson}}}");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth)).GetUserStoryAsync(102));
+                new UserStoryApi(fixture.Transport).GetUserStoryAsync(102));
 
             Assert.Contains("duplicate role id", exception.Message, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("23", exception.Message);
@@ -263,11 +257,10 @@ public sealed class UserStoryDetailTests
                 HttpMethod.Get,
                 "/api/v1/userstories/102",
                 $"{{\"id\":102,\"version\":1,\"{estimate.Name}\":{estimate.Value.GetRawText()}}}");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth)).GetUserStoryAsync(102));
+                new UserStoryApi(fixture.Transport).GetUserStoryAsync(102));
 
             Assert.Contains(expectedMessage, exception.Message, StringComparison.OrdinalIgnoreCase);
         }
@@ -285,10 +278,9 @@ public sealed class UserStoryDetailTests
                 HttpMethod.Get,
                 "/api/v1/userstory-statuses",
                 """[{"id":7,"name":"Ready"}]""");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new UserStoryApi(fixture.Transport);
 
             var story = await api.GetUserStoryAsync(102);
 
@@ -307,10 +299,9 @@ public sealed class UserStoryDetailTests
                 HttpMethod.Get,
                 "/api/v1/userstories/102",
                 """{"id":102,"ref":18,"project":12,"subject":"Backlog","description":"","status":null,"assigned_to":null,"tags":[],"milestone":null,"version":0,"origin_issue":null,"origin_task":null,"epics":null}""");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new UserStoryApi(fixture.Transport);
 
             var storyDto = await api.GetUserStoryAsync(102);
             using var json = JsonDocument.Parse(ToolResponseJson.Serialize(storyDto));
@@ -334,10 +325,9 @@ public sealed class UserStoryDetailTests
     public async Task GetUserStoryAsync_RejectsMalformedIdentityOrVersion(string payload)
     {
         var handler = new FakeHttpMessageHandler().AddJsonRoute(HttpMethod.Get, "/api/v1/userstories/102", payload);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new UserStoryApi(fixture.Transport);
 
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() => api.GetUserStoryAsync(102));
 
@@ -349,10 +339,9 @@ public sealed class UserStoryDetailTests
     public async Task GetUserStoryAsync_RejectsNonpositiveIdBeforeHttp()
     {
         var handler = new FakeHttpMessageHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new UserStoryApi(fixture.Transport);
 
             await Assert.ThrowsAsync<ArgumentException>(() => api.GetUserStoryAsync(0));
 
@@ -369,10 +358,9 @@ public sealed class UserStoryDetailTests
                 "/api/v1/userstories/102",
                 """{"id":102,"project":12,"status":77,"version":1}""")
             .AddJsonRoute(HttpMethod.Get, "/api/v1/userstory-statuses", "[]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new UserStoryApi(fixture.Transport);
 
             var story = await api.GetUserStoryAsync(102);
 
@@ -393,10 +381,9 @@ public sealed class UserStoryDetailTests
                 "/api/v1/userstories/102",
                 "{\"detail\":\"secret story body\"}",
                 statusCode);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var tools = new UserStoryTools(new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth)));
+            var tools = new UserStoryTools(new UserStoryApi(fixture.Transport));
 
             var exception = await Assert.ThrowsAsync<McpException>(() => tools.GetUserStory(102));
 
@@ -414,10 +401,9 @@ public sealed class UserStoryDetailTests
                 HttpMethod.Get,
                 "/api/v1/userstories/102",
                 new HttpRequestException("secret connection details"));
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var tools = new UserStoryTools(new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth)));
+            var tools = new UserStoryTools(new UserStoryApi(fixture.Transport));
 
             var exception = await Assert.ThrowsAsync<McpException>(() => tools.GetUserStory(102));
 

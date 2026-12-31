@@ -14,10 +14,9 @@ public sealed class TaskListTests
     {
         const string row = """{"id":203,"ref":17,"project":12,"version":0,"subject":42}""";
         var handler = TaskRoutes($"[{row}]").AddJsonRoute(HttpMethod.Get, "/api/v1/tasks/203", row);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = NewApi(handler, auth);
+            var api = NewApi(fixture.Transport);
             Assert.Null(Assert.Single(await api.ListTasksAsync(12)).Subject);
             var error = await Assert.ThrowsAsync<TaigaRequestException>(() => api.GetTaskAsync(203));
             Assert.Contains("task subject", error.Message);
@@ -32,10 +31,9 @@ public sealed class TaskListTests
     {
         var row = $$"""{"id":203,"ref":17,"project":12,"version":0,"assigned_to":{{value}}}""";
         var handler = TaskRoutes($"[{row}]").AddJsonRoute(HttpMethod.Get, "/api/v1/tasks/203", row);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = NewApi(handler, auth);
+            var api = NewApi(fixture.Transport);
             var list = await Assert.ThrowsAsync<TaigaRequestException>(() => api.ListTasksAsync(12));
             var detail = await Assert.ThrowsAsync<TaigaRequestException>(() => api.GetTaskAsync(203));
             Assert.Equal("Taiga returned invalid task assigned_to data.", list.Message);
@@ -47,10 +45,9 @@ public sealed class TaskListTests
     public async Task ListTasksPage_MapsStandaloneTaskAndInlineStatusLabel()
     {
         var handler = TaskRoutes(TaskListFixtures.Standalone);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var page = await NewApi(handler, auth).ListTasksPageAsync(
+            var page = await NewApi(fixture.Transport).ListTasksPageAsync(
                 12,
                 new TaskListOptions { Page = 2 });
 
@@ -76,10 +73,9 @@ public sealed class TaskListTests
     public async Task ListTasksPage_UsesAllowlistedEncodedFiltersAndMapsParents()
     {
         var handler = TaskRoutes(TaskListFixtures.StoryLinkedClosed);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var page = await NewApi(handler, auth).ListTasksPageAsync(
+            var page = await NewApi(fixture.Transport).ListTasksPageAsync(
                 12,
                 new TaskListOptions
                 {
@@ -110,10 +106,9 @@ public sealed class TaskListTests
     public async Task ListTasksPage_ExplicitStatusesAndIncludeClosedOverrideDefaultFilter()
     {
         var handler = TaskRoutes("[]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = NewApi(handler, auth);
+            var api = NewApi(fixture.Transport);
             await api.ListTasksPageAsync(12, new TaskListOptions { StatusIds = [44] });
             await api.ListTasksPageAsync(12, new TaskListOptions { IncludeClosed = true });
 
@@ -127,10 +122,9 @@ public sealed class TaskListTests
     public async Task ListTasksPage_PreservesNumericStatusWhenLabelIsUnavailable()
     {
         var handler = TaskRoutes(TaskListFixtures.UnavailableStatusLabel);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var task = Assert.Single(await NewApi(handler, auth).ListTasksAsync(12));
+            var task = Assert.Single(await NewApi(fixture.Transport).ListTasksAsync(12));
 
             Assert.Equal(99, task.StatusId);
             Assert.Null(task.Status);
@@ -144,10 +138,9 @@ public sealed class TaskListTests
     public async Task ListTasksPage_RejectsNonpositiveProjectAndPageBeforeHttp(int projectId, int page)
     {
         var handler = TaskRoutes("[]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            await Assert.ThrowsAsync<ArgumentException>(() => NewApi(handler, auth).ListTasksPageAsync(
+            await Assert.ThrowsAsync<ArgumentException>(() => NewApi(fixture.Transport).ListTasksPageAsync(
                 projectId,
                 new TaskListOptions { Page = page }));
 
@@ -159,10 +152,9 @@ public sealed class TaskListTests
     public async Task ListTasksPage_RejectsInvalidFilterIdsBeforeHttp()
     {
         var handler = TaskRoutes("[]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = NewApi(handler, auth);
+            var api = NewApi(fixture.Transport);
             await Assert.ThrowsAsync<ArgumentException>(() => api.ListTasksPageAsync(
                 12,
                 new TaskListOptions { StatusIds = [0] }));
@@ -178,10 +170,9 @@ public sealed class TaskListTests
     public async Task ListTasksPage_RejectsMalformedListResponse()
     {
         var handler = TaskRoutes("{\"not\":\"an array\"}");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var error = await Assert.ThrowsAsync<TaigaRequestException>(() => NewApi(handler, auth).ListTasksAsync(12));
+            var error = await Assert.ThrowsAsync<TaigaRequestException>(() => NewApi(fixture.Transport).ListTasksAsync(12));
 
             Assert.Contains("invalid task list", error.Message);
         }
@@ -201,10 +192,9 @@ public sealed class TaskListTests
                     ["x-pagination-count"] = "not-a-number",
                     ["x-pagination-next"] = "https://evil.example/tasks?page=8"
                 });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var page = await NewApi(handler, auth).ListTasksPageAsync(
+            var page = await NewApi(fixture.Transport).ListTasksPageAsync(
                 12,
                 new TaskListOptions { Page = 4 });
 
@@ -220,10 +210,9 @@ public sealed class TaskListTests
     public async Task ListTasksTool_ReturnsEnvelopeAndExplicitNullPaginationValues()
     {
         var handler = TaskRoutes(TaskListFixtures.Standalone);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var result = JsonSerializer.Deserialize<JsonElement>(await new TaskTools(NewApi(handler, auth))
+            var result = JsonSerializer.Deserialize<JsonElement>(await new TaskTools(NewApi(fixture.Transport))
                 .ListTasks(12, page: 4));
 
             Assert.Equal(JsonValueKind.Object, result.ValueKind);
@@ -251,10 +240,9 @@ public sealed class TaskListTests
                 "/api/v1/tasks",
                 "{\"detail\":\"secret task credentials\"}",
                 statusCode);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var error = await Assert.ThrowsAsync<McpException>(() => new TaskTools(NewApi(handler, auth)).ListTasks(12));
+            var error = await Assert.ThrowsAsync<McpException>(() => new TaskTools(NewApi(fixture.Transport)).ListTasks(12));
 
             Assert.Contains(((int)statusCode).ToString(), error.Message);
             Assert.Contains(category, error.Message);
@@ -267,10 +255,9 @@ public sealed class TaskListTests
     public async Task ListTasksPage_AllowsStoryAndSprintSelectorsIndependently()
     {
         var handler = TaskRoutes("[]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = NewApi(handler, auth);
+            var api = NewApi(fixture.Transport);
             await api.ListTasksPageAsync(12, new TaskListOptions { UserStoryId = 102 });
             await api.ListTasksPageAsync(12, new TaskListOptions { MilestoneId = 55 });
 
@@ -280,11 +267,8 @@ public sealed class TaskListTests
         }
     }
 
-    private static TaskApi NewApi(FakeHttpMessageHandler handler, AuthClient auth)
-    {
-        var transport = new TaigaTransport(new TestHttpClientFactory(handler), auth);
-        return new TaskApi(transport, new UserStoryApi(transport));
-    }
+    private static TaskApi NewApi(TaigaTransport transport)
+        => new TaskApi(transport, new UserStoryApi(transport));
 
     private static FakeHttpMessageHandler TaskRoutes(string tasks)
         => new FakeHttpMessageHandler()
