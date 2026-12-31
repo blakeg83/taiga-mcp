@@ -334,7 +334,8 @@ public sealed class TaigaTransport(IHttpClientFactory clients, AuthClient auth)
                     detail.GetString()!.Contains("version", StringComparison.OrdinalIgnoreCase))
                     details.Add("version conflict");
 
-                isDuplicateRelationship = IsDuplicateRelationshipError(doc.RootElement);
+                isDuplicateRelationship = response.StatusCode == HttpStatusCode.BadRequest &&
+                    IsDuplicateRelationshipError(doc.RootElement);
             }
         }
         catch (JsonException) { }
@@ -383,10 +384,12 @@ public sealed class TaigaTransport(IHttpClientFactory clients, AuthClient auth)
 
     private static bool HasDuplicateMarker(string? value)
         => value is not null &&
-           (value.Contains("unique", StringComparison.OrdinalIgnoreCase) ||
-            value.Contains("already exists", StringComparison.OrdinalIgnoreCase) ||
-            value.Contains("already linked", StringComparison.OrdinalIgnoreCase) ||
-            value.Contains("already related", StringComparison.OrdinalIgnoreCase));
+           (value.Contains("already linked", StringComparison.OrdinalIgnoreCase) ||
+            value.Contains("already related", StringComparison.OrdinalIgnoreCase) ||
+            (value.Contains("epic", StringComparison.OrdinalIgnoreCase) &&
+             value.Contains("user_story", StringComparison.OrdinalIgnoreCase) &&
+             (value.Contains("unique", StringComparison.OrdinalIgnoreCase) ||
+              value.Contains("already exists", StringComparison.OrdinalIgnoreCase))));
 }
 
 internal sealed record TaigaDownloadResult(string DestinationPath, long BytesWritten);

@@ -109,6 +109,7 @@ public sealed class EpicStoryLinkApiTests
         {
             var link = await NewApi(handler, auth).LinkUserStoryToEpicAsync(301, 102, order: 9001);
 
+            AssertRequests(handler, 2);
             Assert.Equal(1234, link.Order);
             Assert.False(link.Created);
             Assert.Single(handler.Requests, request => request.Method == HttpMethod.Get &&
@@ -140,11 +141,64 @@ public sealed class EpicStoryLinkApiTests
         }
     }
 
-    [Fact]
-    public async Task LinkUserStoryToEpicAsync_RecognizedConcurrentDuplicateReadsBackConfirmedLink()
+    private static readonly string[] LinkRequests =
+    [
+        "POST /api/v1/auth",
+        "GET /api/v1/epics/301/related_userstories/102",
+        "GET /api/v1/epics/301",
+        "GET /api/v1/userstories/102",
+        "POST /api/v1/epics/301/related_userstories",
+        "GET /api/v1/epics/301/related_userstories/102"
+    ];
+
+    private static void AssertRequests(FakeHttpMessageHandler handler, int count)
+        => Assert.Equal(LinkRequests.Take(count), handler.Requests.Select(r => $"{r.Method} {r.Uri.PathAndQuery}"));
+
+    [Theory]
+    [InlineData(999, 102, false)]
+    [InlineData(301, 103, false)]
+    [InlineData(999, 102, true)]
+    [InlineData(301, 103, true)]
+    public async Task RejectMismatchedRelationshipRead(int epicId, int storyId, bool afterDuplicate)
+    {
+        var body = JsonSerializer.Serialize(new { epic = epicId, user_story = storyId, order = 1, extra = "secret" });
+        var handler = afterDuplicate
+            ? ConcurrentDuplicateRoutes(body)
+            : new FakeHttpMessageHandler().AddJsonRoute(HttpMethod.Get, "/api/v1/epics/301/related_userstories/102", body);
+        var (http, auth) = TaigaTestClient.Create(handler);
+        using (http)
+        {
+            var error = await Assert.ThrowsAsync<TaigaRequestException>(() =>
+                NewApi(handler, auth).LinkUserStoryToEpicAsync(301, 102));
+            Assert.Contains("unexpected epic/user story relationship", error.Message);
+            Assert.DoesNotContain("secret", error.Message);
+            AssertRequests(handler, afterDuplicate ? 6 : 2);
+        }
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden, EpicStoryLinkFixtures.Duplicate, "permission denied")]
+    [InlineData(HttpStatusCode.BadRequest, "{\"non_field_errors\":[\"Order must be unique\"]}", "validation failed")]
+    public async Task DoNotReconcileUnrelatedErrors(HttpStatusCode status, string body, string category)
+    {
+        var handler = MissingLinkThenResourceRoutes()
+            .AddJsonRoute(HttpMethod.Post, "/api/v1/epics/301/related_userstories", body, status);
+        var (http, auth) = TaigaTestClient.Create(handler);
+        using (http)
+        {
+            var error = await Assert.ThrowsAsync<TaigaRequestException>(() =>
+                NewApi(handler, auth).LinkUserStoryToEpicAsync(301, 102));
+            Assert.Equal(status, error.StatusCode);
+            Assert.Contains(category, error.Message);
+            Assert.DoesNotContain("unique", error.Message);
+            AssertRequests(handler, 5);
+        }
+    }
+
+    private static FakeHttpMessageHandler ConcurrentDuplicateRoutes(string receipt)
     {
         var nestedReads = 0;
-        var handler = new FakeHttpMessageHandler()
+        return new FakeHttpMessageHandler()
             .AddRoute(
                 HttpMethod.Get,
                 "/api/v1/epics/301/related_userstories/102",
@@ -153,7 +207,7 @@ public sealed class EpicStoryLinkApiTests
                     nestedReads++;
                     return nestedReads == 1
                         ? Response(HttpStatusCode.NotFound, EpicStoryLinkFixtures.MissingLink)
-                        : Response(HttpStatusCode.OK, EpicStoryLinkFixtures.Success);
+                        : Response(HttpStatusCode.OK, receipt);
                 })
             .AddJsonRoute(HttpMethod.Get, "/api/v1/epics/301", EpicDetailFixtures.Rich)
             .AddJsonRoute(
@@ -165,6 +219,12 @@ public sealed class EpicStoryLinkApiTests
                 "/api/v1/epics/301/related_userstories",
                 EpicStoryLinkFixtures.Duplicate,
                 HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task LinkUserStoryToEpicAsync_RecognizedConcurrentDuplicateReadsBackConfirmedLink()
+    {
+        var handler = ConcurrentDuplicateRoutes(EpicStoryLinkFixtures.Success);
         var (http, auth) = TaigaTestClient.Create(handler);
         using (http)
         {
@@ -172,6 +232,7 @@ public sealed class EpicStoryLinkApiTests
 
             Assert.Equal(9001, link.Order);
             Assert.False(link.Created);
+            AssertRequests(handler, 6);
             Assert.Equal(2, handler.Requests.Count(request => request.Method == HttpMethod.Get &&
                 request.Uri.AbsolutePath.EndsWith("related_userstories/102", StringComparison.Ordinal)));
             Assert.Single(handler.Requests, request => request.Method == HttpMethod.Post &&
@@ -245,6 +306,7 @@ public sealed class EpicStoryLinkApiTests
                 NewApi(handler, auth).LinkUserStoryToEpicAsync(301, 102));
 
             Assert.Contains("404", exception.Message);
+            AssertRequests(handler, 4);
             Assert.Contains("resource not found", exception.Message);
             Assert.DoesNotContain(handler.Requests, request => request.Method == HttpMethod.Post &&
                 request.Uri.AbsolutePath.EndsWith("/related_userstories", StringComparison.Ordinal));
@@ -277,6 +339,8 @@ public sealed class EpicStoryLinkApiTests
     [Theory]
     [InlineData("{\"epic\":301,\"user_story\":102}")]
     [InlineData("{\"epic\":301,\"user_story\":102,\"order\":\"later\"}")]
+    [InlineData("""{"epic":999,"user_story":102,"order":1}""")]
+    [InlineData("""{"epic":301,"user_story":103,"order":1}""")]
     public async Task LinkUserStoryToEpicAsync_ReportsMalformedSuccessfulResponseAsPotentiallyApplied(string responseBody)
     {
         var handler = MissingLinkThenResourceRoutes()
@@ -293,6 +357,7 @@ public sealed class EpicStoryLinkApiTests
 
             Assert.Contains("may already have applied", exception.Message);
             Assert.Contains("response mapping failed", exception.Message);
+            AssertRequests(handler, 5);
             Assert.Single(handler.Requests, request => request.Method == HttpMethod.Post &&
                 request.Uri.AbsolutePath.EndsWith("/related_userstories", StringComparison.Ordinal));
         }
@@ -319,6 +384,7 @@ public sealed class EpicStoryLinkApiTests
                 NewApi(handler, auth).LinkUserStoryToEpicAsync(301, 102));
 
             Assert.Contains("403", exception.Message);
+            AssertRequests(handler, 3);
             Assert.Contains("permission denied", exception.Message);
             Assert.DoesNotContain(handler.Requests, request => request.Method == HttpMethod.Post &&
                 request.Uri.AbsolutePath.EndsWith("/related_userstories", StringComparison.Ordinal));

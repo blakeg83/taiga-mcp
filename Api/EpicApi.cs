@@ -203,7 +203,7 @@ public sealed class EpicApi
             using var document = await _transport.ReadAsync(request, cancellationToken);
             try
             {
-                return MapUserStoryLink(document.RootElement, created: true);
+                return MapUserStoryLink(document.RootElement, epicId, userStoryId, created: true);
             }
             catch (OperationCanceledException)
             {
@@ -259,7 +259,7 @@ public sealed class EpicApi
         try
         {
             using var document = await _transport.ReadAsync(request, cancellationToken);
-            return MapUserStoryLink(document.RootElement, created: false);
+            return MapUserStoryLink(document.RootElement, epicId, userStoryId, created: false);
         }
         catch (TaigaRequestException exception) when (exception.StatusCode == System.Net.HttpStatusCode.NotFound)
         {
@@ -267,9 +267,11 @@ public sealed class EpicApi
         }
     }
 
-    private static EpicUserStoryLinkDto MapUserStoryLink(JsonElement link, bool created)
+    private static EpicUserStoryLinkDto MapUserStoryLink(JsonElement link, int epicId, int userStoryId, bool created)
     {
         var relationship = MapEpicUserStoryRelationship(link);
+        if (relationship.EpicId != epicId || relationship.UserStoryId != userStoryId)
+            throw new TaigaRequestException("Taiga returned an unexpected epic/user story relationship.");
 
         return new EpicUserStoryLinkDto
         {
