@@ -444,8 +444,11 @@ public sealed class WorkItemAttachmentDownloadTests
         }
     }
 
-    [Fact]
-    public async Task DownloadAsync_DropsBearerWhenTrustedSourceRedirectsExternal()
+    [Theory]
+    [InlineData("https://files.example")]
+    [InlineData("http://fake.taiga.test")]
+    [InlineData("https://fake.taiga.test:8443")]
+    public async Task DownloadAsync_DropsBearerWhenTrustedSourceRedirectsExternal(string origin)
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(
@@ -454,7 +457,7 @@ public sealed class WorkItemAttachmentDownloadTests
                 DownloadFixtures.DetailWithUrl("https://fake.taiga.test/media/redirect", size: 3))
             .AddRoute(HttpMethod.Get, "/media/redirect", _ => new HttpResponseMessage(HttpStatusCode.Redirect)
             {
-                Headers = { Location = new Uri("https://files.example/signed/901.bin") }
+                Headers = { Location = new Uri($"{origin}/signed/901.bin?token=synthetic%2Bvalue") }
             })
             .AddRoute(HttpMethod.Get, "/signed/901.bin", _ => new HttpResponseMessage(HttpStatusCode.OK)
             {
@@ -472,6 +475,7 @@ public sealed class WorkItemAttachmentDownloadTests
                 var externalRequest = Assert.Single(handler.Requests, request => request.Uri.AbsolutePath == "/signed/901.bin");
                 Assert.Equal("Bearer synthetic-token", apiRequest.Headers["Authorization"].Single());
                 Assert.False(externalRequest.Headers.ContainsKey("Authorization"));
+                Assert.Equal($"{origin}/signed/901.bin?token=synthetic%2Bvalue", externalRequest.Uri.AbsoluteUri);
             }
             finally { File.Delete(destination); }
         }

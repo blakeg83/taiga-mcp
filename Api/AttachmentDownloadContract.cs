@@ -7,7 +7,6 @@ namespace TaigaMCP.Api;
 /// <summary>Validated source and destination policy for an attachment download.</summary>
 internal sealed record AttachmentDownloadPlan(
     Uri SourceUri,
-    bool RequiresAuthentication,
     Uri? AuthenticationOrigin,
     string DestinationPath,
     long MaximumBytes,
@@ -31,7 +30,6 @@ internal static class AttachmentDownloadContract
 
         return new AttachmentDownloadPlan(
             sourceUri,
-            IsSameOrigin(sourceUri, baseUri),
             IsSameOrigin(sourceUri, baseUri) ? baseUri : null,
             destinationPath,
             options.Value.MaxAttachmentBytes,
@@ -105,7 +103,7 @@ internal static class AttachmentDownloadContract
         return baseUri;
     }
 
-    private static bool IsSameOrigin(Uri source, Uri baseUri)
+    internal static bool IsSameOrigin(Uri source, Uri baseUri)
         => string.Equals(source.Scheme, baseUri.Scheme, StringComparison.OrdinalIgnoreCase) &&
            string.Equals(source.Host, baseUri.Host, StringComparison.OrdinalIgnoreCase) &&
            source.Port == baseUri.Port;

@@ -103,7 +103,7 @@ public sealed class TaigaTransport(IHttpClientFactory clients, AuthClient auth)
                 using var response = await SendDownloadRequestAsync(
                     http,
                     request,
-                    authenticationOrigin is not null && IsSameOrigin(currentUri, authenticationOrigin),
+                    authenticationOrigin is not null && AttachmentDownloadContract.IsSameOrigin(currentUri, authenticationOrigin),
                     cancellationToken);
 
                 if (IsRedirect(response.StatusCode))
@@ -291,11 +291,6 @@ public sealed class TaigaTransport(IHttpClientFactory clients, AuthClient auth)
             HttpStatusCode.SeeOther or
             HttpStatusCode.TemporaryRedirect or
             HttpStatusCode.PermanentRedirect;
-
-    private static bool IsSameOrigin(Uri source, Uri origin)
-        => string.Equals(source.Scheme, origin.Scheme, StringComparison.OrdinalIgnoreCase) &&
-           string.Equals(source.Host, origin.Host, StringComparison.OrdinalIgnoreCase) &&
-           source.Port == origin.Port;
 
     private static bool IsHttpScheme(Uri uri)
         => string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) ||
