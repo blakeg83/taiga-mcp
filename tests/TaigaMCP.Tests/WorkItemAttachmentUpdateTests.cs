@@ -84,7 +84,7 @@ public sealed class WorkItemAttachmentUpdateTests
             await Assert.ThrowsAsync<ArgumentException>(() =>
                 NewApi(handler, auth).UpdateAsync("task", 901, fields.RootElement));
 
-            Assert.DoesNotContain(handler.Requests, request => request.Uri.AbsolutePath != "/api/v1/auth");
+            Assert.Empty(handler.Requests);
         }
     }
 
@@ -166,7 +166,7 @@ public sealed class WorkItemAttachmentUpdateTests
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
                 NewApi(handler, auth).UpdateAsync("task", 901, fields.RootElement, cancellation.Token));
 
-            Assert.DoesNotContain(handler.Requests, request => request.Uri.AbsolutePath != "/api/v1/auth");
+            Assert.Empty(handler.Requests);
         }
     }
 

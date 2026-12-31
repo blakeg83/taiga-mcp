@@ -182,7 +182,7 @@ public sealed class WorkItemAttachmentDeleteApiTests
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
                 NewApi(handler, auth).DeleteAsync("task", 901, cancellation.Token));
 
-            Assert.DoesNotContain(handler.Requests, request => request.Uri.AbsolutePath != "/api/v1/auth");
+            Assert.Empty(handler.Requests);
         }
     }
 

@@ -130,7 +130,7 @@ public sealed class WorkItemAttachmentListTests
             else
                 await Assert.ThrowsAsync<ArgumentException>(() => api.ListPageAsync(kind, 42, 123));
 
-            Assert.DoesNotContain(handler.Requests, request => request.Uri.AbsolutePath != "/api/v1/auth");
+            Assert.Empty(handler.Requests);
         }
     }
 
@@ -207,7 +207,7 @@ public sealed class WorkItemAttachmentListTests
             await Assert.ThrowsAsync<ArgumentException>(() =>
                 NewApi(handler, auth).ListPageAsync("task", 42, 123, page: 0));
 
-            Assert.DoesNotContain(handler.Requests, request => request.Uri.AbsolutePath != "/api/v1/auth");
+            Assert.Empty(handler.Requests);
         }
     }
 
@@ -225,7 +225,7 @@ public sealed class WorkItemAttachmentListTests
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
                 NewApi(handler, auth).ListPageAsync("epic", 42, 123, cancellationToken: cancellation.Token));
 
-            Assert.DoesNotContain(handler.Requests, request => request.Uri.AbsolutePath != "/api/v1/auth");
+            Assert.Empty(handler.Requests);
         }
     }
 

@@ -82,7 +82,7 @@ public sealed class WorkItemAttachmentDetailTests
         using (http)
         {
             await Assert.ThrowsAsync<ArgumentException>(() => NewApi(handler, auth).GetAsync(kind, 901));
-            Assert.DoesNotContain(handler.Requests, request => request.Uri.AbsolutePath != "/api/v1/auth");
+            Assert.Empty(handler.Requests);
         }
     }
 
@@ -95,7 +95,7 @@ public sealed class WorkItemAttachmentDetailTests
         using (http)
         {
             await Assert.ThrowsAsync<ArgumentException>(() => NewApi(handler, auth).GetAsync("task", 0));
-            Assert.DoesNotContain(handler.Requests, request => request.Uri.AbsolutePath != "/api/v1/auth");
+            Assert.Empty(handler.Requests);
         }
     }
 
@@ -163,7 +163,7 @@ public sealed class WorkItemAttachmentDetailTests
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
                 NewApi(handler, auth).GetAsync("epic", 901, cancellation.Token));
 
-            Assert.DoesNotContain(handler.Requests, request => request.Uri.AbsolutePath != "/api/v1/auth");
+            Assert.Empty(handler.Requests);
         }
     }
 
