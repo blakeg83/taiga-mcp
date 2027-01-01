@@ -351,41 +351,27 @@ public sealed class TaigaTransport(IHttpClientFactory clients, AuthClient auth)
 
     private static bool IsDuplicateRelationshipError(JsonElement root)
     {
-        foreach (var property in root.EnumerateObject())
-        {
-            if (property.Name is not ("non_field_errors" or "__all__" or "epic" or "user_story"))
-                continue;
-
-            if (ContainsDuplicateMarker(property.Value))
-                return true;
-        }
-
-        return false;
-    }
-
-    private static bool ContainsDuplicateMarker(JsonElement value)
-    {
-        if (value.ValueKind == JsonValueKind.String)
-            return HasDuplicateMarker(value.GetString());
-
-        if (value.ValueKind != JsonValueKind.Array)
+        // A successful read-back must never hide a separate validation failure.
+        if (root.GetPropertyCount() != 1)
             return false;
 
-        foreach (var item in value.EnumerateArray())
-            if (item.ValueKind == JsonValueKind.String && HasDuplicateMarker(item.GetString()))
-                return true;
+        var error = root.EnumerateObject().First();
+        if (error.Name is not ("non_field_errors" or "__all__" or "epic" or "user_story"))
+            return false;
 
-        return false;
+        var value = error.Value;
+        if (value.ValueKind == JsonValueKind.Array && value.GetArrayLength() == 1)
+            value = value[0];
+        if (value.ValueKind != JsonValueKind.String)
+            return false;
+
+        // Django uses display labels for the same pair that the API names by wire field.
+        var message = value.GetString()!.Trim();
+        return message.Equals("The fields epic, user_story must make a unique set.", StringComparison.OrdinalIgnoreCase) ||
+               message.Equals("The fields user_story, epic must make a unique set.", StringComparison.OrdinalIgnoreCase) ||
+               message.Equals("Related user story with this User story and Epic already exists.", StringComparison.OrdinalIgnoreCase) ||
+               message.Equals("Related user story with this Epic and User story already exists.", StringComparison.OrdinalIgnoreCase);
     }
-
-    private static bool HasDuplicateMarker(string? value)
-        => value is not null &&
-           (value.Contains("already linked", StringComparison.OrdinalIgnoreCase) ||
-            value.Contains("already related", StringComparison.OrdinalIgnoreCase) ||
-            (value.Contains("epic", StringComparison.OrdinalIgnoreCase) &&
-             value.Contains("user_story", StringComparison.OrdinalIgnoreCase) &&
-             (value.Contains("unique", StringComparison.OrdinalIgnoreCase) ||
-              value.Contains("already exists", StringComparison.OrdinalIgnoreCase))));
 }
 
 internal sealed record TaigaDownloadResult(string DestinationPath, long BytesWritten);
