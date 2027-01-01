@@ -107,10 +107,9 @@ public sealed class EpicStoryUnlinkApiTests
                     firstRelationshipExists = false;
                     return EpicStoryUnlinkFixtures.NoContentResponse();
                 });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var transport = new TaigaTransport(new TestHttpClientFactory(handler), auth);
+            var transport = fixture.Transport;
             var epics = new EpicApi(transport);
             var beforeUnlink = handler.Requests.Count(request => request.Method == HttpMethod.Delete);
 
@@ -157,10 +156,9 @@ public sealed class EpicStoryUnlinkApiTests
             HttpMethod.Delete,
             "/api/v1/epics/301/related_userstories/102",
             _ => EpicStoryUnlinkFixtures.NoContentResponse());
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var receipt = await NewApi(handler, auth).UnlinkUserStoryFromEpicAsync(301, 102);
+            var receipt = await new EpicApi(fixture.Transport).UnlinkUserStoryFromEpicAsync(301, 102);
 
             Assert.Equal(301, receipt.EpicId);
             Assert.Equal(102, receipt.UserStoryId);
@@ -178,11 +176,10 @@ public sealed class EpicStoryUnlinkApiTests
     public async Task UnlinkUserStoryFromEpicAsync_RejectsNonpositiveIdsBeforeHttp(int epicId, int userStoryId)
     {
         var handler = new FakeHttpMessageHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             await Assert.ThrowsAsync<ArgumentException>(() =>
-                NewApi(handler, auth).UnlinkUserStoryFromEpicAsync(epicId, userStoryId));
+                new EpicApi(fixture.Transport).UnlinkUserStoryFromEpicAsync(epicId, userStoryId));
 
             Assert.Empty(handler.Requests);
         }
@@ -198,20 +195,16 @@ public sealed class EpicStoryUnlinkApiTests
             "/api/v1/epics/301/related_userstories/102",
             statusCode == HttpStatusCode.Forbidden ? EpicStoryUnlinkFixtures.PermissionDenied : EpicStoryUnlinkFixtures.MissingRelationship,
             statusCode);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var error = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).UnlinkUserStoryFromEpicAsync(301, 102));
+                new EpicApi(fixture.Transport).UnlinkUserStoryFromEpicAsync(301, 102));
 
             Assert.Equal(statusCode, error.StatusCode);
             Assert.DoesNotContain("Permission denied", error.Message, StringComparison.Ordinal);
             Assert.DoesNotContain("Not found", error.Message, StringComparison.Ordinal);
         }
     }
-
-    private static EpicApi NewApi(FakeHttpMessageHandler handler, AuthClient auth)
-        => new(new TaigaTransport(new TestHttpClientFactory(handler), auth));
 
     private static HttpResponseMessage JsonResponse(string body)
         => new(HttpStatusCode.OK) { Content = new StringContent(body) };
@@ -226,10 +219,9 @@ public sealed class EpicStoryUnlinkToolTests
             HttpMethod.Delete,
             "/api/v1/epics/301/related_userstories/102",
             _ => EpicStoryUnlinkFixtures.NoContentResponse());
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var json = JsonSerializer.Deserialize<JsonElement>(await new EpicTools(NewApi(handler, auth))
+            var json = JsonSerializer.Deserialize<JsonElement>(await new EpicTools(new EpicApi(fixture.Transport))
                 .UnlinkUserStoryFromEpic(301, 102));
 
             Assert.Equal(301, json.GetProperty("epic_id").GetInt32());
@@ -237,7 +229,4 @@ public sealed class EpicStoryUnlinkToolTests
             Assert.True(json.GetProperty("removed").GetBoolean());
         }
     }
-
-    private static EpicApi NewApi(FakeHttpMessageHandler handler, AuthClient auth)
-        => new(new TaigaTransport(new TestHttpClientFactory(handler), auth));
 }

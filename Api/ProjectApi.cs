@@ -46,7 +46,7 @@ public sealed class ProjectApi
         CancellationToken cancellationToken = default)
         => (await ListProjectMembersPageAsync(projectId, page, cancellationToken)).Items;
 
-    internal async Task<ProjectMemberListPage> ListProjectMembersPageAsync(
+    internal async Task<TaigaPage<ProjectMemberDto>> ListProjectMembersPageAsync(
         int projectId,
         int page = 1,
         CancellationToken cancellationToken = default)
@@ -66,10 +66,16 @@ public sealed class ProjectApi
 
         var items = new List<ProjectMemberDto>(64);
         foreach (var member in document.RootElement.EnumerateArray())
-            items.Add(MapProjectMember(member));
+        {
+            var mapped = MapProjectMember(member);
+            if (mapped.Project != projectId)
+                throw new TaigaRequestException("Taiga returned membership data for a different project.");
+
+            items.Add(mapped);
+        }
 
         var pageInfo = TaigaPagination.Parse(response.Headers, response.RequestUri);
-        return new ProjectMemberListPage(items, page, pageInfo.Total, pageInfo.NextPage, pageInfo.HasMore);
+        return new TaigaPage<ProjectMemberDto>(items, page, pageInfo.Total, pageInfo.NextPage, pageInfo.HasMore);
     }
 
     public async Task<IReadOnlyList<PointOptionDto>> ListPointsAsync(
@@ -83,7 +89,7 @@ public sealed class ProjectApi
         CancellationToken cancellationToken = default)
         => (await ListPointsPageAsync(projectId, page, cancellationToken)).Items;
 
-    internal async Task<ProjectPointListPage> ListPointsPageAsync(
+    internal async Task<TaigaPage<PointOptionDto>> ListPointsPageAsync(
         int projectId,
         int page = 1,
         CancellationToken cancellationToken = default)
@@ -110,7 +116,7 @@ public sealed class ProjectApi
         }
 
         var pageInfo = TaigaPagination.Parse(response.Headers, response.RequestUri);
-        return new ProjectPointListPage(items, page, pageInfo.Total, pageInfo.NextPage, pageInfo.HasMore);
+        return new TaigaPage<PointOptionDto>(items, page, pageInfo.Total, pageInfo.NextPage, pageInfo.HasMore);
     }
 
     public async Task<IReadOnlyList<ProjectRoleDto>> ListProjectRolesAsync(
@@ -124,7 +130,7 @@ public sealed class ProjectApi
         CancellationToken cancellationToken = default)
         => (await ListProjectRolesPageAsync(projectId, page, cancellationToken)).Items;
 
-    internal async Task<ProjectRoleListPage> ListProjectRolesPageAsync(
+    internal async Task<TaigaPage<ProjectRoleDto>> ListProjectRolesPageAsync(
         int projectId,
         int page = 1,
         CancellationToken cancellationToken = default)
@@ -151,7 +157,7 @@ public sealed class ProjectApi
         }
 
         var pageInfo = TaigaPagination.Parse(response.Headers, response.RequestUri);
-        return new ProjectRoleListPage(items, page, pageInfo.Total, pageInfo.NextPage, pageInfo.HasMore);
+        return new TaigaPage<ProjectRoleDto>(items, page, pageInfo.Total, pageInfo.NextPage, pageInfo.HasMore);
     }
 
     public async Task<int> ResolveProjectIdAsync(string slug, CancellationToken cancellationToken = default)
@@ -347,24 +353,3 @@ public sealed class ProjectApi
         return value.GetBoolean();
     }
 }
-
-internal sealed record ProjectMemberListPage(
-    IReadOnlyList<ProjectMemberDto> Items,
-    int Page,
-    int? Total,
-    int? NextPage,
-    bool? HasMore);
-
-internal sealed record ProjectPointListPage(
-    IReadOnlyList<PointOptionDto> Items,
-    int Page,
-    int? Total,
-    int? NextPage,
-    bool? HasMore);
-
-internal sealed record ProjectRoleListPage(
-    IReadOnlyList<ProjectRoleDto> Items,
-    int Page,
-    int? Total,
-    int? NextPage,
-    bool? HasMore);

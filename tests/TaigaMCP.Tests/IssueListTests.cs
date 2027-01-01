@@ -18,18 +18,18 @@ public sealed class IssueListTests
             .AddJsonRoute(HttpMethod.Get, "/api/v1/issue-types", "[]")
             .AddJsonRoute(HttpMethod.Get, "/api/v1/priorities", "[]")
             .AddJsonRoute(HttpMethod.Get, "/api/v1/issues", "[{\"id\":42,\"project\":123,\"subject\":\"Triage\",\"status\":1}]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var tools = new IssueTools(new IssueApi(
-                new TaigaTransport(new TestHttpClientFactory(handler), auth),
-                new IssueMetadataCache(new TaigaTransport(new TestHttpClientFactory(handler), auth))));
+                fixture.Transport,
+                new IssueMetadataCache(fixture.Transport)));
 
             var result = await tools.ListIssues(123, page: 2);
 
             using var document = JsonDocument.Parse(result);
             Assert.Equal(JsonValueKind.Array, document.RootElement.ValueKind);
             Assert.Equal(42, document.RootElement[0].GetProperty("id").GetInt32());
+            Assert.Equal(0, document.RootElement[0].GetProperty("version").GetInt32());
             var request = Assert.Single(handler.Requests, item => item.Uri.AbsolutePath.EndsWith("/issues"));
             Assert.Equal("?project=123&page=2&status__is_closed=false", request.Uri.Query);
         }
@@ -40,12 +40,11 @@ public sealed class IssueListTests
     {
         var handler = IssueRoutes(
             "[{\"id\":42,\"project\":123,\"subject\":\"Filtered\",\"status\":8,\"severity\":9,\"type\":10,\"priority\":11}]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var api = new IssueApi(
-                new TaigaTransport(new TestHttpClientFactory(handler), auth),
-                new IssueMetadataCache(new TaigaTransport(new TestHttpClientFactory(handler), auth)));
+                fixture.Transport,
+                new IssueMetadataCache(fixture.Transport));
 
             var page = await api.ListIssuesPageAsync(123, new IssueListOptions
             {
@@ -71,19 +70,17 @@ public sealed class IssueListTests
     public async Task ExplicitStatusesOverrideOpenOnlyAndIncludeClosedRemovesDefault()
     {
         var explicitStatusHandler = IssueRoutes("[]");
-        var (http, auth) = TaigaTestClient.Create(explicitStatusHandler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(explicitStatusHandler))
         {
-            var api = NewApi(explicitStatusHandler, auth);
+            var api = NewApi(fixture.Transport);
             await api.ListIssuesPageAsync(123, new IssueListOptions { StatusIds = [8] });
             Assert.Equal("?project=123&page=1&status=8", Assert.Single(explicitStatusHandler.Requests, item => item.Uri.AbsolutePath.EndsWith("/issues")).Uri.Query);
         }
 
         var includeClosedHandler = IssueRoutes("[]");
-        var (closedHttp, closedAuth) = TaigaTestClient.Create(includeClosedHandler);
-        using (closedHttp)
+        using (var fixture = TaigaTestClient.Create(includeClosedHandler))
         {
-            var api = NewApi(includeClosedHandler, closedAuth);
+            var api = NewApi(fixture.Transport);
             await api.ListIssuesPageAsync(123, new IssueListOptions { IncludeClosed = true });
             Assert.Equal("?project=123&page=1", Assert.Single(includeClosedHandler.Requests, item => item.Uri.AbsolutePath.EndsWith("/issues")).Uri.Query);
         }
@@ -99,10 +96,9 @@ public sealed class IssueListTests
                 ["x-pagination-count"] = "not-a-number",
                 ["x-pagination-next"] = "https://evil.example/issues?page=4"
             });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var page = await NewApi(handler, auth).ListIssuesPageAsync(123, new IssueListOptions { Page = 3 });
+            var page = await NewApi(fixture.Transport).ListIssuesPageAsync(123, new IssueListOptions { Page = 3 });
 
             Assert.Equal(3, page.Page);
             Assert.Null(page.Total);
@@ -125,10 +121,9 @@ public sealed class IssueListTests
                 ["x-paginated"] = "true",
                 ["x-pagination-next"] = continuation
             });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var page = await NewApi(handler, auth).ListIssuesPageAsync(123, new IssueListOptions { Page = 3 });
+            var page = await NewApi(fixture.Transport).ListIssuesPageAsync(123, new IssueListOptions { Page = 3 });
 
             Assert.Null(page.NextPage);
             Assert.Null(page.HasMore);
@@ -140,10 +135,9 @@ public sealed class IssueListTests
     {
         var handler = IssueRoutes(
             "[{\"id\":42,\"project\":123,\"status\":8,\"severity\":9,\"type\":10,\"priority\":11}]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var issue = Assert.Single(await NewApi(handler, auth).ListIssuesAsync(123, 1));
+            var issue = Assert.Single(await NewApi(fixture.Transport).ListIssuesAsync(123, 1));
 
             Assert.Null(issue.Status);
             Assert.Equal(8, issue.StatusId);
@@ -160,10 +154,9 @@ public sealed class IssueListTests
     public async Task InvalidFilterIdsFailBeforeHttp()
     {
         var handler = IssueRoutes("[]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = NewApi(handler, auth);
+            var api = NewApi(fixture.Transport);
 
             await Assert.ThrowsAsync<ArgumentException>(() => api.ListIssuesPageAsync(123, new IssueListOptions
             {
@@ -185,10 +178,9 @@ public sealed class IssueListTests
                 ["x-pagination-count"] = "4",
                 ["x-pagination-next"] = "/api/v1/issues?page=2"
             });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var tools = new IssueTools(NewApi(handler, auth));
+            var tools = new IssueTools(NewApi(fixture.Transport));
             var array = JsonSerializer.Deserialize<JsonElement>(await tools.ListIssues(123, page: 1, statusIds: [8]));
             var envelope = JsonSerializer.Deserialize<JsonElement>(await tools.ListIssues(
                 123,
@@ -210,10 +202,9 @@ public sealed class IssueListTests
     public async Task EnvelopeWritesUnknownPaginationAsExplicitNull()
     {
         var handler = IssueRoutes("[]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var result = JsonSerializer.Deserialize<JsonElement>(await new IssueTools(NewApi(handler, auth))
+            var result = JsonSerializer.Deserialize<JsonElement>(await new IssueTools(NewApi(fixture.Transport))
                 .ListIssues(123, page: 4, includePageInfo: true));
 
             Assert.Equal(4, result.GetProperty("page").GetInt32());
@@ -231,10 +222,9 @@ public sealed class IssueListTests
     public async Task NullAssignmentIsOmittedFromListIssueJson()
     {
         var handler = IssueRoutes("[{\"id\":42,\"project\":123,\"assigned_to\":null}]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var result = JsonSerializer.Deserialize<JsonElement>(await new IssueTools(NewApi(handler, auth))
+            var result = JsonSerializer.Deserialize<JsonElement>(await new IssueTools(NewApi(fixture.Transport))
                 .ListIssues(123));
 
             Assert.False(result[0].TryGetProperty("assigned_to", out _));
@@ -254,10 +244,9 @@ public sealed class IssueListTests
                 Assert.Equal("?project=123&page=1&status=77", request.Uri.Query);
                 return AuthenticationTests.Json("[{\"id\":42,\"project\":123,\"status\":77}]");
             });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var result = JsonSerializer.Deserialize<JsonElement>(await new IssueTools(NewApi(handler, auth))
+            var result = JsonSerializer.Deserialize<JsonElement>(await new IssueTools(NewApi(fixture.Transport))
                 .ListIssues(123, statusIds: [77], includePageInfo: true));
 
             var item = Assert.Single(result.GetProperty("items").EnumerateArray());
@@ -275,10 +264,9 @@ public sealed class IssueListTests
             .AddJsonRoute(HttpMethod.Get, "/api/v1/issue-types", "[]")
             .AddJsonRoute(HttpMethod.Get, "/api/v1/priorities", "[]")
             .AddJsonRoute(HttpMethod.Get, "/api/v1/issues", "{\"detail\":\"secret credentials must not leak\"}", HttpStatusCode.Forbidden);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var error = await Assert.ThrowsAsync<TaigaRequestException>(() => NewApi(handler, auth).ListIssuesAsync(123, 1));
+            var error = await Assert.ThrowsAsync<TaigaRequestException>(() => NewApi(fixture.Transport).ListIssuesAsync(123, 1));
 
             Assert.Equal(HttpStatusCode.Forbidden, error.StatusCode);
             Assert.Contains("permission denied", error.Message);
@@ -290,20 +278,16 @@ public sealed class IssueListTests
     public async Task MalformedIssueListResponseIsRejected()
     {
         var handler = IssueRoutes("{\"not\":\"an array\"}");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var error = await Assert.ThrowsAsync<TaigaRequestException>(() => NewApi(handler, auth).ListIssuesAsync(123, 1));
+            var error = await Assert.ThrowsAsync<TaigaRequestException>(() => NewApi(fixture.Transport).ListIssuesAsync(123, 1));
 
             Assert.Contains("invalid issue list", error.Message);
         }
     }
 
-    private static IssueApi NewApi(FakeHttpMessageHandler handler, TaigaMCP.Api.AuthClient auth)
-    {
-        var transport = new TaigaTransport(new TestHttpClientFactory(handler), auth);
-        return new IssueApi(transport, new IssueMetadataCache(transport));
-    }
+    private static IssueApi NewApi(TaigaTransport transport)
+        => new IssueApi(transport, new IssueMetadataCache(transport));
 
     private static FakeHttpMessageHandler IssueRoutes(
         string issues,

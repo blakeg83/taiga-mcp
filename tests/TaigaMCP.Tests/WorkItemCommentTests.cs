@@ -53,10 +53,9 @@ public sealed class WorkItemCommentTests
         const string text = "**Done**\n@alice — revisión ✓";
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Patch, expectedPath, "{\"version\":9}");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var transport = new TaigaTransport(new TestHttpClientFactory(handler), auth);
+            var transport = fixture.Transport;
             var returnedVersion = kind switch
             {
                 "issue" => await new IssueApi(transport, new IssueMetadataCache(transport))
@@ -90,10 +89,9 @@ public sealed class WorkItemCommentTests
     public async Task DomainApis_RejectInvalidCommentInputsBeforeHttp(string kind)
     {
         var handler = new FakeHttpMessageHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var transport = new TaigaTransport(new TestHttpClientFactory(handler), auth);
+            var transport = fixture.Transport;
             Func<Task<int>> call = kind switch
             {
                 "issue" => () => new IssueApi(transport, new IssueMetadataCache(transport)).AddCommentAsync(0, 1, "text"),
@@ -117,10 +115,9 @@ public sealed class WorkItemCommentTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Patch, path, "{\"version\":[\"invalid synthetic-token\"]}", HttpStatusCode.BadRequest);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var transport = new TaigaTransport(new TestHttpClientFactory(handler), auth);
+            var transport = fixture.Transport;
             Func<Task<int>> call = kind switch
             {
                 "issue" => () => new IssueApi(transport, new IssueMetadataCache(transport)).AddCommentAsync(42, 8, "text"),
@@ -161,12 +158,11 @@ public sealed class WorkItemCommentTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Patch, path, "{\"detail\":\"secret synthetic-token\"}", statusCode);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
                 CreateCommentCall(
-                    new TaigaTransport(new TestHttpClientFactory(handler), auth),
+                    fixture.Transport,
                     kind,
                     8,
                     "text"));
@@ -187,12 +183,11 @@ public sealed class WorkItemCommentTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddTextRoute(HttpMethod.Patch, path, "not json");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
                 CreateCommentCall(
-                    new TaigaTransport(new TestHttpClientFactory(handler), auth),
+                    fixture.Transport,
                     kind,
                     8,
                     "text"));
@@ -211,12 +206,11 @@ public sealed class WorkItemCommentTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddExceptionRoute(HttpMethod.Patch, path, new HttpRequestException("secret synthetic-token"));
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
                 CreateCommentCall(
-                    new TaigaTransport(new TestHttpClientFactory(handler), auth),
+                    fixture.Transport,
                     kind,
                     8,
                     "text"));
@@ -234,10 +228,9 @@ public sealed class WorkItemCommentTests
     public async Task DomainApis_RejectNegativeVersionAndBlankTextBeforeHttp(string invalidField)
     {
         var handler = new FakeHttpMessageHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var transport = new TaigaTransport(new TestHttpClientFactory(handler), auth);
+            var transport = fixture.Transport;
             await Assert.ThrowsAsync<ArgumentException>(() =>
                 CreateCommentCall(
                     transport,

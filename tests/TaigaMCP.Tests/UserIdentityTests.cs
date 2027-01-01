@@ -14,10 +14,9 @@ public sealed class UserIdentityTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, "/api/v1/users/me", UserIdentityFixtures.AdminWithPrivateFields);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new UserApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new UserApi(fixture.Transport);
 
             var identity = await api.GetCurrentUserAsync();
 
@@ -42,10 +41,9 @@ public sealed class UserIdentityTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, "/api/v1/users/me", UserIdentityFixtures.Minimal);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var identity = await new UserApi(new TaigaTransport(new TestHttpClientFactory(handler), auth)).GetCurrentUserAsync();
+            var identity = await new UserApi(fixture.Transport).GetCurrentUserAsync();
 
             Assert.Equal(42, identity.Id);
             Assert.Null(identity.Username);
@@ -60,11 +58,10 @@ public sealed class UserIdentityTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, "/api/v1/users/me", responseBody);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                new UserApi(new TaigaTransport(new TestHttpClientFactory(handler), auth)).GetCurrentUserAsync());
+                new UserApi(fixture.Transport).GetCurrentUserAsync());
 
             Assert.DoesNotContain("synthetic", exception.Message, StringComparison.OrdinalIgnoreCase);
         }
@@ -75,11 +72,10 @@ public sealed class UserIdentityTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, "/api/v1/users/me", "{\"detail\":\"private synthetic failure\"}", HttpStatusCode.Forbidden);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                new UserApi(new TaigaTransport(new TestHttpClientFactory(handler), auth)).GetCurrentUserAsync());
+                new UserApi(fixture.Transport).GetCurrentUserAsync());
 
             Assert.Equal(HttpStatusCode.Forbidden, exception.StatusCode);
             Assert.Contains("permission denied", exception.Message);
@@ -103,10 +99,9 @@ public sealed class UserIdentityTests
                 HttpMethod.Post,
                 "/api/v1/auth/refresh",
                 "{\"auth_token\":\"refreshed-token\",\"refresh\":\"next-refresh\"}");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var identity = await new UserApi(new TaigaTransport(new TestHttpClientFactory(handler), auth)).GetCurrentUserAsync();
+            var identity = await new UserApi(fixture.Transport).GetCurrentUserAsync();
 
             Assert.Equal(42, identity.Id);
             var requests = handler.Requests
@@ -123,14 +118,13 @@ public sealed class UserIdentityTests
     public async Task GetCurrentUserAsync_CancellationStopsBeforeHttp()
     {
         var handler = new FakeHttpMessageHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         using (var cancellation = new CancellationTokenSource())
         {
             cancellation.Cancel();
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-                new UserApi(new TaigaTransport(new TestHttpClientFactory(handler), auth)).GetCurrentUserAsync(cancellation.Token));
+                new UserApi(fixture.Transport).GetCurrentUserAsync(cancellation.Token));
 
             Assert.Empty(handler.Requests);
         }
@@ -142,10 +136,9 @@ public sealed class UserIdentityTests
         var content = new TrackingContent(UserIdentityFixtures.Populated);
         var handler = new FakeHttpMessageHandler()
             .AddRoute(HttpMethod.Get, "/api/v1/users/me", _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var identity = await new UserApi(new TaigaTransport(new TestHttpClientFactory(handler), auth)).GetCurrentUserAsync();
+            var identity = await new UserApi(fixture.Transport).GetCurrentUserAsync();
 
             Assert.True(content.Disposed);
             Assert.Equal(42, identity.Id);

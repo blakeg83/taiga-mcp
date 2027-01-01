@@ -2,6 +2,13 @@ using System.Globalization;
 
 namespace TaigaMCP.Api;
 
+internal sealed record TaigaPage<T>(
+    IReadOnlyList<T> Items,
+    int Page,
+    int? Total,
+    int? NextPage,
+    bool? HasMore);
+
 internal readonly record struct TaigaPageInfo(int? Total, int? NextPage, bool? HasMore);
 
 internal static class TaigaPagination

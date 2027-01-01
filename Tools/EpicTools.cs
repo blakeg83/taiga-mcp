@@ -119,12 +119,7 @@ public sealed class EpicTools
     => await ToolErrors.RunAsync(async () =>
     {
         var result = await _epics.ListEpicUserStoriesPageAsync(epicId, page, cancellationToken);
-        return ToolResponseJson.SerializePage(
-            result.Items,
-            result.Page,
-            result.Total,
-            result.NextPage,
-            result.HasMore);
+        return ToolResponseJson.SerializePage(result);
     });
 
     [McpServerTool(Name = "list_epics")]
@@ -150,12 +145,7 @@ public sealed class EpicTools
             IncludeClosed = includeClosed
         }, cancellationToken);
 
-        return ToolResponseJson.SerializePage(
-            result.Items,
-            result.Page,
-            result.Total,
-            result.NextPage,
-            result.HasMore);
+        return ToolResponseJson.SerializePage(result);
     });
 
     [McpServerTool(Name = "list_epic_statuses")]
@@ -167,11 +157,6 @@ public sealed class EpicTools
     => await ToolErrors.RunAsync(async () =>
     {
         var result = await _epics.ListEpicStatusesPageAsync(projectId, page, cancellationToken);
-        return ToolResponseJson.SerializePage(
-            result.Items,
-            result.Page,
-            result.Total,
-            result.NextPage,
-            result.HasMore);
+        return ToolResponseJson.SerializePage(result);
     });
 }

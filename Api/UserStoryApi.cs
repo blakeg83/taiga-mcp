@@ -30,7 +30,7 @@ public sealed class UserStoryApi
         CancellationToken cancellationToken = default)
         => (await ListUserStoryStatusesPageAsync(projectId, page, cancellationToken)).Items;
 
-    internal async Task<UserStoryStatusListPage> ListUserStoryStatusesPageAsync(
+    internal async Task<TaigaPage<UserStoryStatusDto>> ListUserStoryStatusesPageAsync(
         int projectId,
         int page = 1,
         CancellationToken cancellationToken = default)
@@ -57,7 +57,7 @@ public sealed class UserStoryApi
         }
 
         var pageInfo = TaigaPagination.Parse(response.Headers, response.RequestUri);
-        return new UserStoryStatusListPage(items, page, pageInfo.Total, pageInfo.NextPage, pageInfo.HasMore);
+        return new TaigaPage<UserStoryStatusDto>(items, page, pageInfo.Total, pageInfo.NextPage, pageInfo.HasMore);
     }
 
     public async Task<UserStoryDetailDto> GetUserStoryAsync(
@@ -67,9 +67,15 @@ public sealed class UserStoryApi
         InputValidation.Positive(userStoryId, nameof(userStoryId));
         using var request = new HttpRequestMessage(HttpMethod.Get, $"userstories/{userStoryId}");
         using var document = await _transport.ReadAsync(request, cancellationToken);
-        var userStory = document.RootElement;
-        ValidateDetailIdentityAndVersion(userStory);
+        ValidateDetailIdentityAndVersion(document.RootElement);
+        return await MapStoryResponseAsync(document.RootElement, cancellationToken);
+    }
 
+    private async Task<UserStoryDetailDto> MapStoryResponseAsync(
+        JsonElement userStory,
+        CancellationToken cancellationToken,
+        IReadOnlyDictionary<int, int>? validatedPoints = null)
+    {
         var projectId = ReadDetailOptionalInt(userStory, "project");
         var statusId = ReadDetailOptionalInt(userStory, "status");
         var status = ReadStatusExtraInfoName(userStory);
@@ -79,7 +85,7 @@ public sealed class UserStoryApi
             status = statusMap.GetValueOrDefault(statusId.Value);
         }
 
-        return MapUserStoryDetail(userStory, projectId, statusId, status);
+        return MapUserStoryDetail(userStory, projectId, statusId, status, validatedPoints);
     }
 
     public async Task<UserStoryDetailDto> CreateUserStoryAsync(
@@ -121,36 +127,7 @@ public sealed class UserStoryApi
             Content = new StringContent(json, Encoding.UTF8, "application/json")
         };
         using var document = await _transport.ReadAsync(request, cancellationToken);
-        try
-        {
-            var userStory = document.RootElement;
-            var project = ReadDetailOptionalInt(userStory, "project");
-            var statusId = ReadDetailOptionalInt(userStory, "status");
-            var storyStatus = ReadStatusExtraInfoName(userStory);
-            if (storyStatus is null && statusId.HasValue && project is > 0)
-            {
-                var statusMap = await LoadStatusMapAsync(project.Value, cancellationToken);
-                storyStatus = statusMap.GetValueOrDefault(statusId.Value);
-            }
-
-            return MapUserStoryDetail(userStory, project, statusId, storyStatus);
-        }
-        catch (OperationCanceledException)
-        {
-            throw new OperationCanceledException(
-                "Taiga write may already have applied; response enrichment was cancelled. Read the entity before retrying.",
-                cancellationToken);
-        }
-        catch (TaigaRequestException exception)
-        {
-            throw new TaigaRequestException(
-                $"Taiga write may already have applied; response enrichment failed: {exception.Message} Read the entity before retrying.");
-        }
-        catch (Exception)
-        {
-            throw new TaigaRequestException(
-                "Taiga write may already have applied; response enrichment failed. Read the entity before retrying.");
-        }
+        return await MapWrittenStoryAsync(document.RootElement, cancellationToken);
     }
 
     public async Task<UserStoryDetailDto> UpdateUserStoryAsync(
@@ -174,7 +151,9 @@ public sealed class UserStoryApi
         if (version < 0) throw new ArgumentException("version must be nonnegative.");
         if (subject is not null) InputValidation.Required(subject, nameof(subject));
 
-        var (clearAssignedTo, clearMilestone) = ValidateClearFields(clearFields, assigned_to, milestoneId);
+        var (clearAssignedTo, clearMilestone) = InputValidation.ClearFields(clearFields, assigned_to, allowMilestone: true);
+        if (clearMilestone && milestoneId.HasValue)
+            throw new ArgumentException("milestone cannot be set and cleared in the same update.");
         if (subject is null && description is null && status is null && assigned_to is null && tags is null &&
             milestoneId is null && !clearAssignedTo && !clearMilestone && string.IsNullOrWhiteSpace(comment))
             throw new ArgumentException("An update requires a change or a nonblank comment.");
@@ -199,36 +178,7 @@ public sealed class UserStoryApi
         request.Headers.Accept.ParseAdd("application/json");
 
         using var document = await _transport.ReadAsync(request, cancellationToken);
-        try
-        {
-            var userStory = document.RootElement;
-            var project = ReadDetailOptionalInt(userStory, "project");
-            var statusId = ReadDetailOptionalInt(userStory, "status");
-            var storyStatus = ReadStatusExtraInfoName(userStory);
-            if (storyStatus is null && statusId.HasValue && project is > 0)
-            {
-                var statusMap = await LoadStatusMapAsync(project.Value, cancellationToken);
-                storyStatus = statusMap.GetValueOrDefault(statusId.Value);
-            }
-
-            return MapUserStoryDetail(userStory, project, statusId, storyStatus);
-        }
-        catch (OperationCanceledException)
-        {
-            throw new OperationCanceledException(
-                "Taiga write may already have applied; response enrichment was cancelled. Read the entity before retrying.",
-                cancellationToken);
-        }
-        catch (TaigaRequestException exception)
-        {
-            throw new TaigaRequestException(
-                $"Taiga write may already have applied; response enrichment failed: {exception.Message} Read the entity before retrying.");
-        }
-        catch (Exception)
-        {
-            throw new TaigaRequestException(
-                "Taiga write may already have applied; response enrichment failed. Read the entity before retrying.");
-        }
+        return await MapWrittenStoryAsync(document.RootElement, cancellationToken);
     }
 
     public async Task<UserStoryDetailDto> SetUserStoryEstimatesAsync(
@@ -269,20 +219,24 @@ public sealed class UserStoryApi
         request.Headers.Accept.ParseAdd("application/json");
 
         using var document = await _transport.ReadAsync(request, cancellationToken);
+        return await MapWrittenStoryAsync(document.RootElement, cancellationToken, userStoryId);
+    }
+
+    private async Task<UserStoryDetailDto> MapWrittenStoryAsync(
+        JsonElement userStory,
+        CancellationToken cancellationToken,
+        int? estimatedStoryId = null)
+    {
         try
         {
-            var userStory = document.RootElement;
-            ValidateEstimateUpdateResponse(userStory, userStoryId);
-            var project = ReadDetailOptionalInt(userStory, "project");
-            var statusId = ReadDetailOptionalInt(userStory, "status");
-            var storyStatus = ReadStatusExtraInfoName(userStory);
-            if (storyStatus is null && statusId.HasValue && project is > 0)
+            IReadOnlyDictionary<int, int>? points = null;
+            if (estimatedStoryId.HasValue)
             {
-                var statusMap = await LoadStatusMapAsync(project.Value, cancellationToken);
-                storyStatus = statusMap.GetValueOrDefault(statusId.Value);
+                ValidateEstimateUpdateResponse(userStory, estimatedStoryId.Value);
+                points = ReadEstimatePoints(userStory);
             }
 
-            return MapUserStoryDetail(userStory, project, statusId, storyStatus);
+            return await MapStoryResponseAsync(userStory, cancellationToken, points);
         }
         catch (OperationCanceledException)
         {
@@ -335,7 +289,7 @@ public sealed class UserStoryApi
             cancellationToken);
     }
 
-    internal async Task<UserStoryListPage> ListUserStoriesPageAsync(
+    internal async Task<TaigaPage<UserStoryDto>> ListUserStoriesPageAsync(
         int projectId,
         UserStoryListOptions options,
         CancellationToken cancellationToken = default)
@@ -358,7 +312,7 @@ public sealed class UserStoryApi
             items.Add(MapUserStory(userStory, statusMap));
 
         var pageInfo = TaigaPagination.Parse(response.Headers, response.RequestUri);
-        return new UserStoryListPage(
+        return new TaigaPage<UserStoryDto>(
             items,
             options.Page,
             pageInfo.Total,
@@ -397,79 +351,19 @@ public sealed class UserStoryApi
         if (status.ValueKind != JsonValueKind.Object)
             throw new TaigaRequestException("Taiga returned invalid user story status data.");
 
+        var fields = new StatusFields(status, "user story");
         return new UserStoryStatusDto
         {
-            Id = ReadStatusRequiredPositiveInt(status, "id"),
-            Project = ReadStatusOptionalPositiveInt(status, "project"),
-            Name = ReadStatusOptionalString(status, "name"),
-            Slug = ReadStatusOptionalString(status, "slug"),
-            Order = ReadStatusOptionalInt(status, "order"),
-            Color = ReadStatusOptionalString(status, "color"),
-            IsClosed = ReadStatusOptionalBoolean(status, "is_closed"),
-            IsArchived = ReadStatusOptionalBoolean(status, "is_archived"),
-            WipLimit = ReadStatusOptionalInt(status, "wip_limit")
+            Id = fields.Id,
+            Project = fields.Project,
+            Name = fields.Name,
+            Slug = fields.Slug,
+            Order = fields.Order,
+            Color = fields.Color,
+            IsClosed = fields.IsClosed,
+            IsArchived = fields.OptionalBoolean("is_archived"),
+            WipLimit = fields.OptionalInt("wip_limit")
         };
-    }
-
-    private static int ReadStatusRequiredPositiveInt(JsonElement status, string propertyName)
-    {
-        if (!status.TryGetProperty(propertyName, out var value) ||
-            value.ValueKind != JsonValueKind.Number ||
-            !value.TryGetInt32(out var number) ||
-            number <= 0)
-            throw new TaigaRequestException($"Taiga returned invalid user story status {propertyName} data.");
-
-        return number;
-    }
-
-    private static int? ReadStatusOptionalPositiveInt(JsonElement status, string propertyName)
-    {
-        if (!status.TryGetProperty(propertyName, out var value) ||
-            value.ValueKind == JsonValueKind.Null)
-            return null;
-
-        if (value.ValueKind != JsonValueKind.Number ||
-            !value.TryGetInt32(out var number) ||
-            number <= 0)
-            throw new TaigaRequestException($"Taiga returned invalid user story status {propertyName} data.");
-
-        return number;
-    }
-
-    private static int? ReadStatusOptionalInt(JsonElement status, string propertyName)
-    {
-        if (!status.TryGetProperty(propertyName, out var value) ||
-            value.ValueKind == JsonValueKind.Null)
-            return null;
-
-        if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out var number))
-            throw new TaigaRequestException($"Taiga returned invalid user story status {propertyName} data.");
-
-        return number;
-    }
-
-    private static string? ReadStatusOptionalString(JsonElement status, string propertyName)
-    {
-        if (!status.TryGetProperty(propertyName, out var value) ||
-            value.ValueKind == JsonValueKind.Null)
-            return null;
-
-        if (value.ValueKind != JsonValueKind.String)
-            throw new TaigaRequestException($"Taiga returned invalid user story status {propertyName} data.");
-
-        return value.GetString();
-    }
-
-    private static bool? ReadStatusOptionalBoolean(JsonElement status, string propertyName)
-    {
-        if (!status.TryGetProperty(propertyName, out var value) ||
-            value.ValueKind == JsonValueKind.Null)
-            return null;
-
-        if (value.ValueKind is not JsonValueKind.True and not JsonValueKind.False)
-            throw new TaigaRequestException($"Taiga returned invalid user story status {propertyName} data.");
-
-        return value.GetBoolean();
     }
 
     private static void ValidateListOptions(UserStoryListOptions options)
@@ -484,34 +378,6 @@ public sealed class UserStoryApi
 
         if (options.BacklogOnly && options.MilestoneId.HasValue)
             throw new ArgumentException("milestoneId cannot be combined with backlogOnly=true.");
-    }
-
-    private static (bool ClearAssignedTo, bool ClearMilestone) ValidateClearFields(
-        string[]? clearFields,
-        int? assignedTo,
-        int? milestoneId)
-    {
-        if (clearFields is null)
-            return (false, false);
-
-        var clearAssignedTo = false;
-        var clearMilestone = false;
-        foreach (var field in clearFields)
-        {
-            if (string.Equals(field, "assigned_to", StringComparison.Ordinal))
-                clearAssignedTo = true;
-            else if (string.Equals(field, "milestone", StringComparison.Ordinal))
-                clearMilestone = true;
-            else
-                throw new ArgumentException($"clearFields contains unsupported field '{field}'.");
-        }
-
-        if (clearAssignedTo && assignedTo.HasValue)
-            throw new ArgumentException("assigned_to cannot be set and cleared in the same update.");
-        if (clearMilestone && milestoneId.HasValue)
-            throw new ArgumentException("milestone cannot be set and cleared in the same update.");
-
-        return (clearAssignedTo, clearMilestone);
     }
 
     private static UserStoryDto MapUserStory(
@@ -547,7 +413,8 @@ public sealed class UserStoryApi
         JsonElement userStory,
         int? projectId,
         int? statusId,
-        string? status)
+        string? status,
+        IReadOnlyDictionary<int, int>? validatedPoints)
     {
         ValidateDetailIdentityAndVersion(userStory);
 
@@ -570,7 +437,7 @@ public sealed class UserStoryApi
             Milestone = ReadDetailOptionalInt(userStory, "milestone"),
             Modified = ReadDetailOptionalString(userStory, "modified_date"),
             Version = version,
-            Points = ReadEstimatePoints(userStory),
+            Points = validatedPoints ?? ReadEstimatePoints(userStory),
             TotalPoints = ReadTotalPoints(userStory),
             OriginIssue = ReadDetailOptionalJson(userStory, "origin_issue"),
             OriginTask = ReadDetailOptionalJson(userStory, "origin_task"),
@@ -714,10 +581,3 @@ public sealed class UserStoryApi
             ? value.GetString()
             : null;
 }
-
-internal sealed record UserStoryStatusListPage(
-    IReadOnlyList<UserStoryStatusDto> Items,
-    int Page,
-    int? Total,
-    int? NextPage,
-    bool? HasMore);

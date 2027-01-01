@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using ModelContextProtocol;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using TaigaMCP.Config;
@@ -8,7 +7,7 @@ using Xunit;
 
 namespace TaigaMCP.Tests;
 
-public sealed class McpIntegrationTests
+public sealed partial class McpIntegrationTests
 {
     [Fact]
     public async Task ProductionServer_UserStoryNativeEstimatesAreMappedAndMalformedEstimatesAreSafeErrors()
@@ -17,7 +16,7 @@ public sealed class McpIntegrationTests
         taiga.UserStory102ResponseBody =
             "{\"id\":102,\"ref\":18,\"project\":123,\"subject\":\"Estimated story\",\"status\":1,\"status_extra_info\":{\"name\":\"Ready\"},\"points\":{\"7\":23,\"8\":24},\"total_points\":5.5,\"version\":4}";
         var assembly = Path.Combine(AppContext.BaseDirectory, "TaigaMCP.dll");
-        await using var process = StrictMcpProcess.Start("dotnet", [assembly], CreateEnvironment(taiga), Path.GetDirectoryName(assembly));
+        await using var process = StrictMcpProcess.Start("dotnet", [assembly], McpTestEnvironment.Create(taiga), Path.GetDirectoryName(assembly));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await using var client = await McpClientFactory.CreateAsync(process.Transport, cancellationToken: timeout.Token);
 
@@ -52,7 +51,7 @@ public sealed class McpIntegrationTests
     {
         await using var taiga = FakeTaigaHttpServer.Start();
         var assembly = Path.Combine(AppContext.BaseDirectory, "TaigaMCP.dll");
-        await using var process = StrictMcpProcess.Start("dotnet", [assembly], CreateEnvironment(taiga), Path.GetDirectoryName(assembly));
+        await using var process = StrictMcpProcess.Start("dotnet", [assembly], McpTestEnvironment.Create(taiga), Path.GetDirectoryName(assembly));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await using var client = await McpClientFactory.CreateAsync(process.Transport, cancellationToken: timeout.Token);
 
@@ -118,7 +117,7 @@ public sealed class McpIntegrationTests
     {
         await using var taiga = FakeTaigaHttpServer.Start();
         var assembly = Path.Combine(AppContext.BaseDirectory, "TaigaMCP.dll");
-        await using var process = StrictMcpProcess.Start("dotnet", [assembly], CreateEnvironment(taiga), Path.GetDirectoryName(assembly));
+        await using var process = StrictMcpProcess.Start("dotnet", [assembly], McpTestEnvironment.Create(taiga), Path.GetDirectoryName(assembly));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await using var client = await McpClientFactory.CreateAsync(process.Transport, cancellationToken: timeout.Token);
 
@@ -175,7 +174,7 @@ public sealed class McpIntegrationTests
     {
         await using var taiga = FakeTaigaHttpServer.Start();
         var assembly = Path.Combine(AppContext.BaseDirectory, "TaigaMCP.dll");
-        await using var process = StrictMcpProcess.Start("dotnet", [assembly], CreateEnvironment(taiga), Path.GetDirectoryName(assembly));
+        await using var process = StrictMcpProcess.Start("dotnet", [assembly], McpTestEnvironment.Create(taiga), Path.GetDirectoryName(assembly));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await using var client = await McpClientFactory.CreateAsync(process.Transport, cancellationToken: timeout.Token);
         async Task<CallToolResult> Call(string name, Dictionary<string, object?> arguments)
@@ -348,7 +347,14 @@ public sealed class McpIntegrationTests
 
         var detail = await Call("get_issue", new() { ["issueId"] = 42 });
         Assert.False(detail.IsError == true);
-        Assert.False(JsonSerializer.Deserialize<JsonElement>(GetText(detail)).GetProperty("issue").TryGetProperty("assigned_to", out _));
+        var issueDetail = JsonSerializer.Deserialize<JsonElement>(GetText(detail));
+        Assert.False(issueDetail.GetProperty("issue").TryGetProperty("assigned_to", out _));
+        Assert.DoesNotContain("secret", GetText(detail));
+        var legacyComments = issueDetail.GetProperty("comments");
+        Assert.Equal(2, legacyComments.GetArrayLength());
+        Assert.Equal("  **Markdown**  ", legacyComments[0].GetProperty("comment").GetString());
+        Assert.Equal("t2", legacyComments[0].GetProperty("created_at").GetString());
+        Assert.Equal("last", legacyComments[1].GetProperty("id").GetString());
         Assert.False((await Call("create_issue", new() { ["projectId"] = 123, ["subject"] = "Created" })).IsError == true);
         var createBody = JsonSerializer.Deserialize<JsonElement>(taiga.Requests.Single(r => r.Method == "POST" && r.PathAndQuery == "/api/v1/issues").Body);
         Assert.False(createBody.TryGetProperty("description", out _));
@@ -518,7 +524,7 @@ public sealed class McpIntegrationTests
     {
         await using var taiga = FakeTaigaHttpServer.Start();
         var serverAssembly = Path.Combine(AppContext.BaseDirectory, "TaigaMCP.dll");
-        await using var process = StrictMcpProcess.Start("dotnet", [serverAssembly], CreateEnvironment(taiga), Path.GetDirectoryName(serverAssembly));
+        await using var process = StrictMcpProcess.Start("dotnet", [serverAssembly], McpTestEnvironment.Create(taiga), Path.GetDirectoryName(serverAssembly));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await using var client = await McpClientFactory.CreateAsync(process.Transport, cancellationToken: timeout.Token);
         async Task<CallToolResult> Call(string name, Dictionary<string, object?> arguments)
@@ -691,7 +697,7 @@ public sealed class McpIntegrationTests
     {
         await using var taiga = FakeTaigaHttpServer.Start();
         var serverAssembly = Path.Combine(AppContext.BaseDirectory, "TaigaMCP.dll");
-        await using var process = StrictMcpProcess.Start("dotnet", [serverAssembly], CreateEnvironment(taiga), Path.GetDirectoryName(serverAssembly));
+        await using var process = StrictMcpProcess.Start("dotnet", [serverAssembly], McpTestEnvironment.Create(taiga), Path.GetDirectoryName(serverAssembly));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await using var client = await McpClientFactory.CreateAsync(process.Transport, cancellationToken: timeout.Token);
         async Task<CallToolResult> Call(string name, Dictionary<string, object?> arguments)
@@ -779,7 +785,7 @@ public sealed class McpIntegrationTests
     {
         await using var taiga = FakeTaigaHttpServer.Start();
         var serverAssembly = Path.Combine(AppContext.BaseDirectory, "TaigaMCP.dll");
-        await using var process = StrictMcpProcess.Start("dotnet", [serverAssembly], CreateEnvironment(taiga), Path.GetDirectoryName(serverAssembly));
+        await using var process = StrictMcpProcess.Start("dotnet", [serverAssembly], McpTestEnvironment.Create(taiga), Path.GetDirectoryName(serverAssembly));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await using var client = await McpClientFactory.CreateAsync(process.Transport, cancellationToken: timeout.Token);
         async Task<CallToolResult> Call(string name, Dictionary<string, object?> arguments)
@@ -880,8 +886,7 @@ public sealed class McpIntegrationTests
         Assert.Null(process.ValidationFailure);
     }
 
-    [Fact]
-    public async Task ProductionServer_ListsAllTools_InvokesReadTool_AndReportsUpstreamFailure()
+    private static async Task RunScenarioAsync(Func<FakeTaigaHttpServer, IMcpClient, CancellationToken, Task> scenario)
     {
         await using var taiga = FakeTaigaHttpServer.Start();
         var serverAssembly = Path.Combine(AppContext.BaseDirectory, "TaigaMCP.dll");
@@ -890,1492 +895,13 @@ public sealed class McpIntegrationTests
         await using var process = StrictMcpProcess.Start(
             "dotnet",
             [serverAssembly],
-            CreateEnvironment(taiga),
+            McpTestEnvironment.Create(taiga),
             Path.GetDirectoryName(serverAssembly));
         using var protocolDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
 
         await using (var client = await McpClientFactory.CreateAsync(process.Transport, cancellationToken: protocolDeadline.Token))
         {
-            async Task<CallToolResult> Call(string name, Dictionary<string, object?> arguments)
-                => await client.CallToolAsync(name, arguments, cancellationToken: protocolDeadline.Token);
-
-            var tools = await client.ListToolsAsync(cancellationToken: protocolDeadline.Token);
-            Assert.Equal(44, tools.Count);
-            var expectedNames = new[]
-            {
-                "add_work_item_comment",
-                "create_epic",
-                "create_issue",
-                "create_task",
-                "create_user_story",
-                "delete_work_item_attachment",
-                "download_work_item_attachment",
-                "get_current_user",
-                "get_epic",
-                "get_issue",
-                "get_task",
-                "get_user_story",
-                "get_work_item_attachment",
-                "get_work_item_history",
-                "link_user_story_to_epic",
-                "list_epic_statuses",
-                "list_epic_user_stories",
-                "list_epics",
-                "list_issue_priorities",
-                "list_issue_severities",
-                "list_issue_statuses",
-                "list_issue_types",
-                "list_issues",
-                "list_points",
-                "list_project_members",
-                "list_project_roles",
-                "list_projects",
-                 "list_sprints",
-                 "list_task_statuses",
-                "list_tasks",
-                "list_user_stories",
-                "list_user_story_statuses",
-                "list_work_item_attachments",
-                "list_work_item_comments",
-                "resolve_project",
-                "resolve_work_item",
-                "set_user_story_estimates",
-                "unlink_user_story_from_epic",
-                "update_epic",
-                "update_issue",
-                "update_task",
-                "update_user_story",
-                "update_work_item_attachment",
-                "upload_work_item_attachment"
-            };
-            Assert.Equal(expectedNames, tools.Select(tool => tool.Name).OrderBy(name => name));
-
-            var updateWorkItemAttachment = Assert.Single(tools, tool => tool.Name == "update_work_item_attachment");
-            var updateAttachmentProperties = updateWorkItemAttachment.JsonSchema.GetProperty("properties").EnumerateObject()
-                .Select(property => property.Name)
-                .ToArray();
-            Assert.Equal(new[] { "kind", "attachmentId", "fields" }, updateAttachmentProperties);
-            var updateAttachmentRequired = updateWorkItemAttachment.JsonSchema.GetProperty("required").EnumerateArray()
-                .Select(value => value.GetString())
-                .ToArray();
-            Assert.Equal(new[] { "kind", "attachmentId", "fields" }, updateAttachmentRequired);
-            Assert.Contains("PATCH", updateWorkItemAttachment.Description, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("cancellationToken", updateAttachmentProperties);
-
-            var deleteWorkItemAttachment = Assert.Single(tools, tool => tool.Name == "delete_work_item_attachment");
-            var deleteProperties = deleteWorkItemAttachment.JsonSchema.GetProperty("properties").EnumerateObject()
-                .Select(property => property.Name)
-                .ToArray();
-            Assert.Equal(new[] { "kind", "attachmentId" }, deleteProperties);
-            var deleteRequired = deleteWorkItemAttachment.JsonSchema.GetProperty("required").EnumerateArray()
-                .Select(value => value.GetString())
-                .ToArray();
-            Assert.Equal(new[] { "kind", "attachmentId" }, deleteRequired);
-            Assert.Contains("204", deleteWorkItemAttachment.Description, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("cancellationToken", deleteProperties);
-
-            var listWorkItemAttachments = Assert.Single(tools, tool => tool.Name == "list_work_item_attachments");
-            var attachmentProperties = listWorkItemAttachments.JsonSchema.GetProperty("properties").EnumerateObject()
-                .Select(property => property.Name)
-                .ToArray();
-            Assert.Equal(new[] { "kind", "id", "projectId", "page" }, attachmentProperties);
-            var attachmentRequired = listWorkItemAttachments.JsonSchema.GetProperty("required").EnumerateArray()
-                .Select(value => value.GetString())
-                .ToArray();
-            Assert.Equal(new[] { "kind", "id", "projectId" }, attachmentRequired);
-            Assert.Contains("one page", listWorkItemAttachments.Description, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("cancellationToken", attachmentProperties);
-
-            var downloadWorkItemAttachment = Assert.Single(tools, tool => tool.Name == "download_work_item_attachment");
-            var downloadProperties = downloadWorkItemAttachment.JsonSchema.GetProperty("properties").EnumerateObject()
-                .Select(property => property.Name)
-                .ToArray();
-            Assert.Equal(new[] { "kind", "attachmentId", "destination" }, downloadProperties);
-            var downloadRequired = downloadWorkItemAttachment.JsonSchema.GetProperty("required").EnumerateArray()
-                .Select(value => value.GetString())
-                .ToArray();
-            Assert.Equal(new[] { "kind", "attachmentId", "destination" }, downloadRequired);
-            Assert.Contains("never overwrites", downloadWorkItemAttachment.Description, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("cancellationToken", downloadProperties);
-
-            taiga.AttachmentDetailResponseBody =
-                $$"""{"id":901,"project":123,"object_id":42,"name":"upstream-name.bin","size":6,"url":"{{taiga.BaseUrl}}media/901.bin"}""";
-            var downloadDestination = Path.Combine(Path.GetTempPath(), $"taiga-mcp-download-{Guid.NewGuid():N}.bin");
-            try
-            {
-                var downloaded = await Call("download_work_item_attachment", new()
-                {
-                    ["kind"] = "task",
-                    ["attachmentId"] = 901,
-                    ["destination"] = downloadDestination
-                });
-                Assert.False(downloaded.IsError == true, GetText(downloaded));
-                var downloadReceipt = JsonSerializer.Deserialize<JsonElement>(GetText(downloaded));
-                Assert.Equal(Path.GetFullPath(downloadDestination), downloadReceipt.GetProperty("destination").GetString());
-                Assert.Equal(taiga.AttachmentDownloadResponseBody.Length, downloadReceipt.GetProperty("bytes").GetInt64());
-                Assert.Equal(taiga.AttachmentDownloadResponseBody, await File.ReadAllBytesAsync(downloadDestination));
-                Assert.Contains(taiga.Requests, request =>
-                    request.Method == "GET" &&
-                    request.PathAndQuery == "/api/v1/tasks/attachments/901" &&
-                    request.Authorization == "Bearer integration-token");
-                Assert.Contains(taiga.Requests, request =>
-                    request.Method == "GET" &&
-                    request.PathAndQuery == "/api/v1/media/901.bin" &&
-                    request.Authorization == "Bearer integration-token");
-            }
-            finally { File.Delete(downloadDestination); }
-
-            var updatedAttachment = await Call("update_work_item_attachment", new()
-            {
-                ["kind"] = "task",
-                ["attachmentId"] = 901,
-                ["fields"] = new Dictionary<string, object?>
-                {
-                    ["description"] = string.Empty,
-                    ["order"] = 0,
-                    ["is_deprecated"] = false
-                }
-            });
-            Assert.False(updatedAttachment.IsError == true, GetText(updatedAttachment));
-            var updatedAttachmentJson = JsonSerializer.Deserialize<JsonElement>(GetText(updatedAttachment));
-            Assert.Equal(901, updatedAttachmentJson.GetProperty("id").GetInt32());
-            Assert.Equal(123, updatedAttachmentJson.GetProperty("project").GetInt32());
-            Assert.Equal(0, updatedAttachmentJson.GetProperty("order").GetInt32());
-            var updateRequest = Assert.Single(taiga.Requests, request =>
-                request.Method == "PATCH" && request.PathAndQuery == "/api/v1/tasks/attachments/901");
-            Assert.Equal("Bearer integration-token", updateRequest.Authorization);
-            var updatePayload = JsonSerializer.Deserialize<JsonElement>(updateRequest.Body);
-            Assert.Equal(string.Empty, updatePayload.GetProperty("description").GetString());
-            Assert.Equal(0, updatePayload.GetProperty("order").GetInt32());
-            Assert.False(updatePayload.GetProperty("is_deprecated").GetBoolean());
-            Assert.False(updatePayload.TryGetProperty("version", out _));
-            Assert.False(updatePayload.TryGetProperty("attached_file", out _));
-
-            var deletionRoutes = new[]
-            {
-                (Kind: "epic", Path: "/api/v1/epics/attachments/901"),
-                (Kind: "user_story", Path: "/api/v1/userstories/attachments/901"),
-                (Kind: "task", Path: "/api/v1/tasks/attachments/901")
-            };
-            foreach (var (kind, path) in deletionRoutes)
-            {
-                var deletedAttachment = await Call("delete_work_item_attachment", new()
-                {
-                    ["kind"] = kind,
-                    ["attachmentId"] = 901
-                });
-                Assert.False(deletedAttachment.IsError == true, GetText(deletedAttachment));
-                var deletedAttachmentJson = JsonSerializer.Deserialize<JsonElement>(GetText(deletedAttachment));
-                Assert.Equal(kind, deletedAttachmentJson.GetProperty("kind").GetString());
-                Assert.Equal(901, deletedAttachmentJson.GetProperty("attachment_id").GetInt32());
-                Assert.True(deletedAttachmentJson.GetProperty("deleted").GetBoolean());
-                var deleteRequest = Assert.Single(taiga.Requests, request =>
-                    request.Method == "DELETE" && request.PathAndQuery == path);
-                Assert.Equal("Bearer integration-token", deleteRequest.Authorization);
-                Assert.Empty(deleteRequest.Body);
-            }
-
-            var deletionFailures = new[]
-            {
-                (Status: HttpStatusCode.NotFound, Expected: "404", Category: "resource not found"),
-                (Status: HttpStatusCode.Forbidden, Expected: "403", Category: "permission denied"),
-                (Status: HttpStatusCode.OK, Expected: "unexpected HTTP 200", Category: "may already have applied")
-            };
-            foreach (var (status, expected, category) in deletionFailures)
-            {
-                taiga.AttachmentDeleteStatusCode = status;
-                var beforeFailure = taiga.Requests.Count(request =>
-                    request.Method == "DELETE" && request.PathAndQuery == "/api/v1/tasks/attachments/901");
-                var failedDeletion = await Call("delete_work_item_attachment", new()
-                {
-                    ["kind"] = "task",
-                    ["attachmentId"] = 901
-                });
-
-                Assert.True(failedDeletion.IsError);
-                var errorText = GetText(failedDeletion);
-                Assert.Contains(expected, errorText);
-                Assert.Contains(category, errorText, StringComparison.OrdinalIgnoreCase);
-                Assert.DoesNotContain("synthetic attachment deletion secret", errorText);
-                Assert.Equal(beforeFailure + 1, taiga.Requests.Count(request =>
-                    request.Method == "DELETE" && request.PathAndQuery == "/api/v1/tasks/attachments/901"));
-            }
-            taiga.AttachmentDeleteStatusCode = HttpStatusCode.NoContent;
-
-            Assert.DoesNotContain(taiga.Requests, request =>
-                request.Method == "DELETE" &&
-                request.PathAndQuery is "/api/v1/tasks/204" or "/api/v1/userstories/102" or "/api/v1/epics/301");
-
-            var getWorkItemAttachment = Assert.Single(tools, tool => tool.Name == "get_work_item_attachment");
-            var getAttachmentProperties = getWorkItemAttachment.JsonSchema.GetProperty("properties").EnumerateObject()
-                .Select(property => property.Name)
-                .ToArray();
-            Assert.Equal(new[] { "kind", "attachmentId" }, getAttachmentProperties);
-            var getAttachmentRequired = getWorkItemAttachment.JsonSchema.GetProperty("required").EnumerateArray()
-                .Select(value => value.GetString())
-                .ToArray();
-            Assert.Equal(new[] { "kind", "attachmentId" }, getAttachmentRequired);
-            Assert.Contains("metadata", getWorkItemAttachment.Description, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("cancellationToken", getAttachmentProperties);
-
-            foreach (var tool in tools)
-                Assert.DoesNotContain("cancellationToken", tool.JsonSchema.GetProperty("properties").EnumerateObject().Select(p => p.Name));
-
-            var listProjects = Assert.Single(tools, tool => tool.Name == "list_projects");
-            var listProjectsSchema = listProjects.JsonSchema;
-            Assert.Contains("member", listProjectsSchema.GetProperty("properties").EnumerateObject().Select(property => property.Name));
-            var listProjectsRequired = listProjectsSchema.TryGetProperty("required", out var required)
-                ? required.EnumerateArray().Select(value => value.GetString()).ToArray()
-                : [];
-            Assert.DoesNotContain("member", listProjectsRequired);
-
-             var listProjectMembers = Assert.Single(tools, tool => tool.Name == "list_project_members");
-            var memberProperties = listProjectMembers.JsonSchema.GetProperty("properties").EnumerateObject().Select(property => property.Name).ToArray();
-            Assert.Equal(new[] { "projectId", "page" }, memberProperties);
-            var memberRequired = listProjectMembers.JsonSchema.GetProperty("required").EnumerateArray()
-                .Select(value => value.GetString()).ToArray();
-             Assert.Equal(new[] { "projectId" }, memberRequired);
-
-             var listSprints = Assert.Single(tools, tool => tool.Name == "list_sprints");
-             var sprintProperties = listSprints.JsonSchema.GetProperty("properties").EnumerateObject().Select(property => property.Name).ToArray();
-             Assert.Equal(new[] { "projectId", "page", "closed" }, sprintProperties);
-             var sprintRequired = listSprints.JsonSchema.GetProperty("required").EnumerateArray()
-                 .Select(value => value.GetString()).ToArray();
-             Assert.Equal(new[] { "projectId" }, sprintRequired);
-
-            async Task<string> CallMemberBoundaryAsync(Dictionary<string, object?> arguments)
-            {
-                try
-                {
-                    var result = await client.CallToolAsync(
-                        "list_project_members",
-                        arguments,
-                        cancellationToken: protocolDeadline.Token);
-                    return result.IsError == true ? "error_result" : "success";
-                }
-                catch (McpException)
-                {
-                    return "mcp_exception";
-                }
-            }
-
-            async Task<string> CallSprintBoundaryAsync(Dictionary<string, object?> arguments)
-            {
-                try
-                {
-                    var result = await client.CallToolAsync(
-                        "list_sprints",
-                        arguments,
-                        cancellationToken: protocolDeadline.Token);
-                    return result.IsError == true ? "error_result" : "success";
-                }
-                catch (McpException)
-                {
-                    return "mcp_exception";
-                }
-            }
-
-            Assert.Equal("error_result", await CallSprintBoundaryAsync(new Dictionary<string, object?>()));
-            Assert.Equal("error_result", await CallSprintBoundaryAsync(new Dictionary<string, object?> { ["projectId"] = null }));
-            var sprintWithoutClosed = await Call("list_sprints", new() { ["projectId"] = 123 });
-            Assert.False(sprintWithoutClosed.IsError == true, GetText(sprintWithoutClosed));
-            var sprintWithoutClosedJson = JsonSerializer.Deserialize<JsonElement>(GetText(sprintWithoutClosed));
-            Assert.Equal(55, sprintWithoutClosedJson.GetProperty("items")[0].GetProperty("id").GetInt32());
-            Assert.Equal(2, sprintWithoutClosedJson.GetProperty("total").GetInt32());
-            Assert.Equal(2, sprintWithoutClosedJson.GetProperty("next_page").GetInt32());
-            Assert.True(sprintWithoutClosedJson.GetProperty("has_more").GetBoolean());
-            var omittedClosedRequest = taiga.Requests.Last(request => request.Method == "GET" && request.PathAndQuery.StartsWith("/api/v1/milestones?", StringComparison.Ordinal));
-            Assert.Equal("/api/v1/milestones?project=123&page=1", omittedClosedRequest.PathAndQuery);
-
-            var sprintWithNullClosed = await Call("list_sprints", new()
-            {
-                ["projectId"] = 123,
-                ["page"] = 2,
-                ["closed"] = null
-            });
-            Assert.False(sprintWithNullClosed.IsError == true, GetText(sprintWithNullClosed));
-            Assert.Equal("/api/v1/milestones?project=123&page=2", taiga.Requests.Last(request => request.Method == "GET" && request.PathAndQuery.StartsWith("/api/v1/milestones?", StringComparison.Ordinal)).PathAndQuery);
-
-            var openSprints = await Call("list_sprints", new()
-            {
-                ["projectId"] = 123,
-                ["page"] = 3,
-                ["closed"] = false
-            });
-            Assert.False(openSprints.IsError == true, GetText(openSprints));
-            Assert.Equal("/api/v1/milestones?project=123&page=3&closed=false", taiga.Requests.Last(request => request.Method == "GET" && request.PathAndQuery.StartsWith("/api/v1/milestones?", StringComparison.Ordinal)).PathAndQuery);
-
-            var closedSprints = await Call("list_sprints", new()
-            {
-                ["projectId"] = 123,
-                ["page"] = 4,
-                ["closed"] = true
-            });
-            Assert.False(closedSprints.IsError == true, GetText(closedSprints));
-            Assert.Equal("/api/v1/milestones?project=123&page=4&closed=true", taiga.Requests.Last(request => request.Method == "GET" && request.PathAndQuery.StartsWith("/api/v1/milestones?", StringComparison.Ordinal)).PathAndQuery);
-
-            var invalidSprint = await Call("list_sprints", new() { ["projectId"] = 0 });
-            Assert.True(invalidSprint.IsError == true);
-            Assert.Contains("projectId", GetText(invalidSprint));
-
-            taiga.SprintStatusCode = System.Net.HttpStatusCode.Forbidden;
-            var forbiddenSprints = await Call("list_sprints", new() { ["projectId"] = 123 });
-            Assert.True(forbiddenSprints.IsError == true);
-            Assert.Contains("403", GetText(forbiddenSprints));
-            Assert.Contains("permission denied", GetText(forbiddenSprints), StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("synthetic sprint secret", GetText(forbiddenSprints));
-            taiga.SprintStatusCode = System.Net.HttpStatusCode.OK;
-
-            async Task<string> CallStoryStatusBoundaryAsync(Dictionary<string, object?> arguments)
-            {
-                try
-                {
-                    var result = await client.CallToolAsync(
-                        "list_user_story_statuses",
-                        arguments,
-                        cancellationToken: protocolDeadline.Token);
-                    return result.IsError == true ? "error_result" : "success";
-                }
-                catch (McpException)
-                {
-                    return "mcp_exception";
-                }
-            }
-
-            async Task<string> CallTaskStatusBoundaryAsync(Dictionary<string, object?> arguments)
-            {
-                try
-                {
-                    var result = await client.CallToolAsync(
-                        "list_task_statuses",
-                        arguments,
-                        cancellationToken: protocolDeadline.Token);
-                    return result.IsError == true ? "error_result" : "success";
-                }
-                catch (McpException)
-                {
-                    return "mcp_exception";
-                }
-            }
-
-            async Task<string> CallEpicStatusBoundaryAsync(Dictionary<string, object?> arguments)
-            {
-                try
-                {
-                    var result = await client.CallToolAsync(
-                        "list_epic_statuses",
-                        arguments,
-                        cancellationToken: protocolDeadline.Token);
-                    return result.IsError == true ? "error_result" : "success";
-                }
-                catch (McpException)
-                {
-                    return "mcp_exception";
-                }
-            }
-
-            var listIssues = Assert.Single(tools, tool => tool.Name == "list_issues");
-            Assert.Contains("projectId", listIssues.JsonSchema.GetProperty("required").EnumerateArray().Select(value => value.GetString()));
-            var issueProperties = listIssues.JsonSchema.GetProperty("properties").EnumerateObject().Select(property => property.Name).ToArray();
-            Assert.Contains("statusIds", issueProperties);
-            Assert.Contains("assignedTo", issueProperties);
-            Assert.Contains("typeId", issueProperties);
-            Assert.Contains("priorityId", issueProperties);
-            Assert.Contains("severityId", issueProperties);
-            Assert.Contains("tags", issueProperties);
-            Assert.Contains("query", issueProperties);
-            Assert.Contains("includeClosed", issueProperties);
-            Assert.Contains("includePageInfo", issueProperties);
-
-            var listUserStories = Assert.Single(tools, tool => tool.Name == "list_user_stories");
-            var storyProperties = listUserStories.JsonSchema.GetProperty("properties").EnumerateObject().Select(property => property.Name).ToArray();
-            Assert.Contains("statusIds", storyProperties);
-            Assert.Contains("assignedTo", storyProperties);
-            Assert.Contains("milestoneId", storyProperties);
-            Assert.Contains("backlogOnly", storyProperties);
-            Assert.Contains("tags", storyProperties);
-            Assert.Contains("query", storyProperties);
-            Assert.Contains("includeClosed", storyProperties);
-            Assert.Contains("includeArchived", storyProperties);
-            Assert.Contains("includePageInfo", storyProperties);
-            var storyRequired = listUserStories.JsonSchema.GetProperty("required").EnumerateArray()
-                .Select(value => value.GetString()).ToArray();
-            Assert.Equal(new[] { "projectId" }, storyRequired);
-
-            var listUserStoryStatuses = Assert.Single(tools, tool => tool.Name == "list_user_story_statuses");
-            var storyStatusProperties = listUserStoryStatuses.JsonSchema.GetProperty("properties").EnumerateObject().Select(property => property.Name).ToArray();
-            Assert.Equal(new[] { "projectId", "page" }, storyStatusProperties);
-            var storyStatusRequired = listUserStoryStatuses.JsonSchema.GetProperty("required").EnumerateArray()
-                .Select(value => value.GetString()).ToArray();
-            Assert.Equal(new[] { "projectId" }, storyStatusRequired);
-
-            var listTaskStatuses = Assert.Single(tools, tool => tool.Name == "list_task_statuses");
-            var taskStatusProperties = listTaskStatuses.JsonSchema.GetProperty("properties").EnumerateObject().Select(property => property.Name).ToArray();
-            Assert.Equal(new[] { "projectId", "page" }, taskStatusProperties);
-            var taskStatusRequired = listTaskStatuses.JsonSchema.GetProperty("required").EnumerateArray()
-                .Select(value => value.GetString()).ToArray();
-            Assert.Equal(new[] { "projectId" }, taskStatusRequired);
-            Assert.DoesNotContain("isArchived", listTaskStatuses.Description, StringComparison.Ordinal);
-            Assert.DoesNotContain("wip_limit", listTaskStatuses.Description, StringComparison.Ordinal);
-
-            var listEpicStatuses = Assert.Single(tools, tool => tool.Name == "list_epic_statuses");
-            var epicStatusProperties = listEpicStatuses.JsonSchema.GetProperty("properties").EnumerateObject().Select(property => property.Name).ToArray();
-            Assert.Equal(new[] { "projectId", "page" }, epicStatusProperties);
-            var epicStatusRequired = listEpicStatuses.JsonSchema.GetProperty("required").EnumerateArray()
-                .Select(value => value.GetString()).ToArray();
-            Assert.Equal(new[] { "projectId" }, epicStatusRequired);
-            Assert.DoesNotContain("isArchived", listEpicStatuses.Description, StringComparison.Ordinal);
-            Assert.DoesNotContain("wip_limit", listEpicStatuses.Description, StringComparison.Ordinal);
-
-            var listEpicUserStories = Assert.Single(tools, tool => tool.Name == "list_epic_user_stories");
-            var epicStoryProperties = listEpicUserStories.JsonSchema.GetProperty("properties").EnumerateObject().Select(property => property.Name).ToArray();
-            Assert.Equal(new[] { "epicId", "page" }, epicStoryProperties);
-            var epicStoryRequired = listEpicUserStories.JsonSchema.GetProperty("required").EnumerateArray()
-                .Select(value => value.GetString()).ToArray();
-            Assert.Equal(new[] { "epicId" }, epicStoryRequired);
-            Assert.Contains("one page", listEpicUserStories.Description, StringComparison.OrdinalIgnoreCase);
-            Assert.Contains("get_user_story", listEpicUserStories.Description, StringComparison.Ordinal);
-            Assert.DoesNotContain("created", listEpicUserStories.Description, StringComparison.OrdinalIgnoreCase);
-
-            var unlinkUserStoryFromEpic = Assert.Single(tools, tool => tool.Name == "unlink_user_story_from_epic");
-            var unlinkProperties = unlinkUserStoryFromEpic.JsonSchema.GetProperty("properties").EnumerateObject().Select(property => property.Name).ToArray();
-            Assert.Equal(new[] { "epicId", "userStoryId" }, unlinkProperties);
-            var unlinkRequired = unlinkUserStoryFromEpic.JsonSchema.GetProperty("required").EnumerateArray()
-                .Select(value => value.GetString()).ToArray();
-            Assert.Equal(new[] { "epicId", "userStoryId" }, unlinkRequired);
-            Assert.Contains("204", unlinkUserStoryFromEpic.Description, StringComparison.Ordinal);
-            Assert.Contains("404", unlinkUserStoryFromEpic.Description, StringComparison.Ordinal);
-
-            var listTasks = Assert.Single(tools, tool => tool.Name == "list_tasks");
-            var taskProperties = listTasks.JsonSchema.GetProperty("properties").EnumerateObject().Select(property => property.Name).ToArray();
-            Assert.Equal(
-                new[] { "projectId", "page", "userStoryId", "milestoneId", "statusIds", "assignedTo", "tags", "query", "includeClosed" },
-                taskProperties);
-            var taskRequired = listTasks.JsonSchema.GetProperty("required").EnumerateArray()
-                .Select(value => value.GetString()).ToArray();
-            Assert.Equal(new[] { "projectId" }, taskRequired);
-
-            var listEpics = Assert.Single(tools, tool => tool.Name == "list_epics");
-            var epicProperties = listEpics.JsonSchema.GetProperty("properties").EnumerateObject().Select(property => property.Name).ToArray();
-            Assert.Equal(
-                new[] { "projectId", "page", "statusIds", "assignedTo", "tags", "query", "includeClosed" },
-                epicProperties);
-            var epicRequired = listEpics.JsonSchema.GetProperty("required").EnumerateArray()
-                .Select(value => value.GetString()).ToArray();
-            Assert.Equal(new[] { "projectId" }, epicRequired);
-
-            var getUserStory = Assert.Single(tools, tool => tool.Name == "get_user_story");
-            var getUserStoryProperties = getUserStory.JsonSchema.GetProperty("properties").EnumerateObject().Select(property => property.Name).ToArray();
-            Assert.Equal(new[] { "userStoryId" }, getUserStoryProperties);
-            var getUserStoryRequired = getUserStory.JsonSchema.GetProperty("required").EnumerateArray()
-                .Select(value => value.GetString()).ToArray();
-            Assert.Equal(new[] { "userStoryId" }, getUserStoryRequired);
-
-            var getEpic = Assert.Single(tools, tool => tool.Name == "get_epic");
-            var getEpicProperties = getEpic.JsonSchema.GetProperty("properties").EnumerateObject().Select(property => property.Name).ToArray();
-            Assert.Equal(new[] { "epicId" }, getEpicProperties);
-            var getEpicRequired = getEpic.JsonSchema.GetProperty("required").EnumerateArray()
-                .Select(value => value.GetString()).ToArray();
-            Assert.Equal(new[] { "epicId" }, getEpicRequired);
-
-            var updateEpic = Assert.Single(tools, tool => tool.Name == "update_epic");
-            var updateEpicProperties = updateEpic.JsonSchema.GetProperty("properties").EnumerateObject().Select(property => property.Name).ToArray();
-            Assert.Equal(
-                new[] { "epicId", "version", "subject", "description", "status", "assigned_to", "color", "tags", "comment", "clearFields" },
-                updateEpicProperties);
-            var updateEpicRequired = updateEpic.JsonSchema.GetProperty("required").EnumerateArray()
-                .Select(value => value.GetString()).ToArray();
-            Assert.Equal(new[] { "epicId", "version" }, updateEpicRequired);
-
-            var linkUserStoryToEpic = Assert.Single(tools, tool => tool.Name == "link_user_story_to_epic");
-            var linkProperties = linkUserStoryToEpic.JsonSchema.GetProperty("properties").EnumerateObject().Select(property => property.Name).ToArray();
-            Assert.Equal(new[] { "epicId", "userStoryId", "order" }, linkProperties);
-            var linkRequired = linkUserStoryToEpic.JsonSchema.GetProperty("required").EnumerateArray()
-                .Select(value => value.GetString()).ToArray();
-            Assert.Equal(new[] { "epicId", "userStoryId" }, linkRequired);
-
-            var createEpic = Assert.Single(tools, tool => tool.Name == "create_epic");
-            var createEpicProperties = createEpic.JsonSchema.GetProperty("properties").EnumerateObject().Select(property => property.Name).ToArray();
-            Assert.Equal(
-                new[] { "projectId", "subject", "description", "status", "assigned_to", "color", "tags" },
-                createEpicProperties);
-            var createEpicRequired = createEpic.JsonSchema.GetProperty("required").EnumerateArray()
-                .Select(value => value.GetString()).ToArray();
-            Assert.Equal(new[] { "projectId", "subject" }, createEpicRequired);
-
-            var getTask = Assert.Single(tools, tool => tool.Name == "get_task");
-            var getTaskProperties = getTask.JsonSchema.GetProperty("properties").EnumerateObject().Select(property => property.Name).ToArray();
-            Assert.Equal(new[] { "taskId" }, getTaskProperties);
-            var getTaskRequired = getTask.JsonSchema.GetProperty("required").EnumerateArray()
-                .Select(value => value.GetString()).ToArray();
-            Assert.Equal(new[] { "taskId" }, getTaskRequired);
-
-            var updateTask = Assert.Single(tools, tool => tool.Name == "update_task");
-            var updateTaskProperties = updateTask.JsonSchema.GetProperty("properties").EnumerateObject().Select(property => property.Name).ToArray();
-            Assert.Equal(
-                new[] { "taskId", "version", "subject", "description", "status", "assigned_to", "tags", "isBlocked", "blockedNote", "comment", "clearFields" },
-                updateTaskProperties);
-            var updateTaskRequired = updateTask.JsonSchema.GetProperty("required").EnumerateArray()
-                .Select(value => value.GetString()).ToArray();
-            Assert.Equal(new[] { "taskId", "version" }, updateTaskRequired);
-
-            var createTask = Assert.Single(tools, tool => tool.Name == "create_task");
-            var createTaskProperties = createTask.JsonSchema.GetProperty("properties").EnumerateObject().Select(property => property.Name).ToArray();
-            Assert.Equal(
-                new[] { "projectId", "subject", "userStoryId", "milestoneId", "description", "status", "assigned_to", "tags" },
-                createTaskProperties);
-            var createTaskRequired = createTask.JsonSchema.GetProperty("required").EnumerateArray()
-                .Select(value => value.GetString()).ToArray();
-            Assert.Equal(new[] { "projectId", "subject" }, createTaskRequired);
-
-            var createUserStory = Assert.Single(tools, tool => tool.Name == "create_user_story");
-            var createUserStoryProperties = createUserStory.JsonSchema.GetProperty("properties").EnumerateObject().Select(property => property.Name).ToArray();
-            Assert.Equal(
-                new[] { "projectId", "subject", "description", "status", "assigned_to", "tags", "milestoneId" },
-                createUserStoryProperties);
-            var createUserStoryRequired = createUserStory.JsonSchema.GetProperty("required").EnumerateArray()
-                .Select(value => value.GetString()).ToArray();
-            Assert.Equal(new[] { "projectId", "subject" }, createUserStoryRequired);
-
-            var updateUserStory = Assert.Single(tools, tool => tool.Name == "update_user_story");
-            var updateUserStoryProperties = updateUserStory.JsonSchema.GetProperty("properties").EnumerateObject().Select(property => property.Name).ToArray();
-            Assert.Equal(
-                new[] { "userStoryId", "version", "subject", "description", "status", "assigned_to", "tags", "milestoneId", "comment", "clearFields" },
-                updateUserStoryProperties);
-            var updateUserStoryRequired = updateUserStory.JsonSchema.GetProperty("required").EnumerateArray()
-                .Select(value => value.GetString()).ToArray();
-            Assert.Equal(new[] { "userStoryId", "version" }, updateUserStoryRequired);
-
-            var updateIssue = Assert.Single(tools, tool => tool.Name == "update_issue");
-            var updateProperties = updateIssue.JsonSchema.GetProperty("properties").EnumerateObject().Select(property => property.Name).ToArray();
-            Assert.Contains("subject", updateProperties);
-            Assert.Contains("clearFields", updateProperties);
-            var updateRequired = updateIssue.JsonSchema.GetProperty("required").EnumerateArray().Select(value => value.GetString()).ToArray();
-            Assert.Contains("issueId", updateRequired);
-            Assert.Contains("version", updateRequired);
-            Assert.DoesNotContain("subject", updateRequired);
-
-            var addWorkItemComment = Assert.Single(tools, tool => tool.Name == "add_work_item_comment");
-            var commentProperties = addWorkItemComment.JsonSchema.GetProperty("properties").EnumerateObject().ToArray();
-            Assert.Equal(new[] { "kind", "id", "version", "text" }, commentProperties.Select(property => property.Name));
-            Assert.Equal(
-                new[] { "issue", "user_story", "task", "epic" },
-                commentProperties.Single(property => property.Name == "kind").Value.GetProperty("enum")
-                    .EnumerateArray().Select(value => value.GetString()));
-            var commentRequired = addWorkItemComment.JsonSchema.GetProperty("required").EnumerateArray()
-                .Select(value => value.GetString()).ToArray();
-            Assert.Equal(new[] { "kind", "id", "version", "text" }, commentRequired);
-
-            var listWorkItemComments = Assert.Single(tools, tool => tool.Name == "list_work_item_comments");
-            var listCommentProperties = listWorkItemComments.JsonSchema.GetProperty("properties").EnumerateObject().Select(property => property.Name).ToArray();
-            Assert.Equal(new[] { "kind", "id", "page" }, listCommentProperties);
-            var listCommentRequired = listWorkItemComments.JsonSchema.GetProperty("required").EnumerateArray()
-                .Select(value => value.GetString()).ToArray();
-            Assert.Equal(new[] { "kind", "id" }, listCommentRequired);
-            Assert.Contains("opaque", listWorkItemComments.Description, StringComparison.OrdinalIgnoreCase);
-            Assert.Contains("next_page", listWorkItemComments.Description, StringComparison.Ordinal);
-
-            var getWorkItemHistory = Assert.Single(tools, tool => tool.Name == "get_work_item_history");
-            var historyProperties = getWorkItemHistory.JsonSchema.GetProperty("properties").EnumerateObject().Select(property => property.Name).ToArray();
-            Assert.Equal(new[] { "kind", "id", "page" }, historyProperties);
-            var historyRequired = getWorkItemHistory.JsonSchema.GetProperty("required").EnumerateArray()
-                .Select(value => value.GetString()).ToArray();
-            Assert.Equal(new[] { "kind", "id" }, historyRequired);
-            Assert.Contains("diff", getWorkItemHistory.Description, StringComparison.OrdinalIgnoreCase);
-            Assert.Contains("comment_deleted", getWorkItemHistory.Description, StringComparison.Ordinal);
-
-            var resolveWorkItem = Assert.Single(tools, tool => tool.Name == "resolve_work_item");
-            var resolveProperties = resolveWorkItem.JsonSchema.GetProperty("properties").EnumerateObject().ToArray();
-            Assert.Equal(new[] { "projectId", "kind", "ref" }, resolveProperties.Select(property => property.Name));
-            Assert.Equal(
-                new[] { "issue", "user_story", "task", "epic" },
-                resolveProperties.Single(property => property.Name == "kind").Value.GetProperty("enum")
-                    .EnumerateArray().Select(value => value.GetString()));
-            var resolveRequired = resolveWorkItem.JsonSchema.GetProperty("required").EnumerateArray()
-                .Select(value => value.GetString()).ToArray();
-            Assert.Equal(new[] { "projectId", "kind", "ref" }, resolveRequired);
-            Assert.DoesNotContain("cancellationToken", resolveProperties.Select(property => property.Name));
-
-            var expectedResolvedIds = new Dictionary<string, int>
-            {
-                ["issue"] = 42,
-                ["user_story"] = 102,
-                ["task"] = 203,
-                ["epic"] = 301
-            };
-            var expectedRoutes = new Dictionary<string, string>
-            {
-                ["issue"] = "issues",
-                ["user_story"] = "userstories",
-                ["task"] = "tasks",
-                ["epic"] = "epics"
-            };
-            foreach (var expected in expectedResolvedIds)
-            {
-                var resolved = await client.CallToolAsync(
-                    "resolve_work_item",
-                    new Dictionary<string, object?>
-                    {
-                        ["projectId"] = 123,
-                        ["kind"] = expected.Key,
-                        ["ref"] = 42
-                    },
-                    cancellationToken: protocolDeadline.Token);
-                Assert.False(resolved.IsError == true, GetText(resolved));
-                var resolvedJson = JsonSerializer.Deserialize<JsonElement>(GetText(resolved));
-                Assert.Equal(expected.Key, resolvedJson.GetProperty("kind").GetString());
-                Assert.Equal(expected.Value, resolvedJson.GetProperty("id").GetInt32());
-                Assert.Equal(42, resolvedJson.GetProperty("ref").GetInt32());
-                Assert.Equal(123, resolvedJson.GetProperty("project").GetInt32());
-                Assert.Contains(
-                    taiga.Requests,
-                    request => request.Method == "GET" &&
-                               request.PathAndQuery == $"/api/v1/{expectedRoutes[expected.Key]}/by_ref?project=123&ref=42");
-            }
-
-            async Task<string> CallResolverBoundaryAsync(Dictionary<string, object?> arguments)
-            {
-                try
-                {
-                    var result = await client.CallToolAsync(
-                        "resolve_work_item",
-                        arguments,
-                        cancellationToken: protocolDeadline.Token);
-                    return result.IsError == true ? "error_result" : "success";
-                }
-                catch (McpException)
-                {
-                    return "mcp_exception";
-                }
-            }
-
-            var resolverRequestsBeforeBindingChecks = taiga.Requests.Count(request =>
-                request.Method == "GET" && request.PathAndQuery.Contains("/by_ref?", StringComparison.Ordinal));
-            Assert.Equal("error_result", await CallResolverBoundaryAsync(new Dictionary<string, object?>
-            {
-                ["projectId"] = 123,
-                ["kind"] = "task"
-            }));
-            Assert.Equal("error_result", await CallResolverBoundaryAsync(new Dictionary<string, object?>
-            {
-                ["projectId"] = 123,
-                ["kind"] = "task",
-                ["ref"] = null
-            }));
-            Assert.Equal(resolverRequestsBeforeBindingChecks, taiga.Requests.Count(request =>
-                request.Method == "GET" && request.PathAndQuery.Contains("/by_ref?", StringComparison.Ordinal)));
-
-            async Task<string> CallCommentBoundaryAsync(Dictionary<string, object?> arguments)
-            {
-                try
-                {
-                    var result = await client.CallToolAsync(
-                        "list_work_item_comments",
-                        arguments,
-                        cancellationToken: protocolDeadline.Token);
-                    return result.IsError == true ? "error_result" : "success";
-                }
-                catch (McpException)
-                {
-                    return "mcp_exception";
-                }
-            }
-
-            var commentRequestsBeforeBindingChecks = taiga.Requests.Count(request =>
-                request.Method == "GET" && request.PathAndQuery.StartsWith("/api/v1/history/", StringComparison.Ordinal));
-            Assert.Equal("error_result", await CallCommentBoundaryAsync(new Dictionary<string, object?>
-            {
-                ["kind"] = "issue"
-            }));
-            Assert.Equal("error_result", await CallCommentBoundaryAsync(new Dictionary<string, object?>
-            {
-                ["kind"] = "issue",
-                ["id"] = 42,
-                ["page"] = null
-            }));
-            Assert.Equal(commentRequestsBeforeBindingChecks, taiga.Requests.Count(request =>
-                request.Method == "GET" && request.PathAndQuery.StartsWith("/api/v1/history/", StringComparison.Ordinal)));
-
-            var comments = await client.CallToolAsync(
-                "list_work_item_comments",
-                new Dictionary<string, object?>
-                {
-                    ["kind"] = "issue",
-                    ["id"] = 42
-                },
-                cancellationToken: protocolDeadline.Token);
-            Assert.False(comments.IsError == true, GetText(comments));
-            var commentEnvelope = JsonSerializer.Deserialize<JsonElement>(GetText(comments));
-            Assert.Equal(1, commentEnvelope.GetProperty("page").GetInt32());
-            Assert.Equal(JsonValueKind.Array, commentEnvelope.GetProperty("items").ValueKind);
-            Assert.Equal(0, commentEnvelope.GetProperty("total").GetInt32());
-            Assert.False(commentEnvelope.GetProperty("has_more").GetBoolean());
-            Assert.Equal(
-                "/api/v1/history/issue/42?type=comment&page=1",
-                taiga.Requests.Last(request => request.Method == "GET" && request.PathAndQuery.StartsWith("/api/v1/history/", StringComparison.Ordinal)).PathAndQuery);
-            var commentRequestsAfterSuccess = taiga.Requests.Count(request =>
-                request.Method == "GET" && request.PathAndQuery.StartsWith("/api/v1/history/", StringComparison.Ordinal));
-            var invalidCommentId = await client.CallToolAsync(
-                "list_work_item_comments",
-                new Dictionary<string, object?> { ["kind"] = "issue", ["id"] = 0 },
-                cancellationToken: protocolDeadline.Token);
-            Assert.True(invalidCommentId.IsError == true);
-            Assert.Contains("id", GetText(invalidCommentId), StringComparison.OrdinalIgnoreCase);
-            Assert.Equal(commentRequestsAfterSuccess, taiga.Requests.Count(request =>
-                request.Method == "GET" && request.PathAndQuery.StartsWith("/api/v1/history/", StringComparison.Ordinal)));
-
-            var history = await client.CallToolAsync(
-                "get_work_item_history",
-                new Dictionary<string, object?>
-                {
-                    ["kind"] = "issue",
-                    ["id"] = 42
-                },
-                cancellationToken: protocolDeadline.Token);
-            Assert.False(history.IsError == true, GetText(history));
-            var historyEnvelope = JsonSerializer.Deserialize<JsonElement>(GetText(history));
-            Assert.Equal(1, historyEnvelope.GetProperty("page").GetInt32());
-            Assert.Equal(JsonValueKind.Array, historyEnvelope.GetProperty("items").ValueKind);
-            Assert.Equal(
-                "/api/v1/history/issue/42?page=1",
-                taiga.Requests.Last(request => request.Method == "GET" && request.PathAndQuery.StartsWith("/api/v1/history/", StringComparison.Ordinal)).PathAndQuery);
-            var historyRequestsAfterSuccess = taiga.Requests.Count(request =>
-                request.Method == "GET" && request.PathAndQuery.StartsWith("/api/v1/history/", StringComparison.Ordinal));
-            var invalidHistoryId = await client.CallToolAsync(
-                "get_work_item_history",
-                new Dictionary<string, object?> { ["kind"] = "issue", ["id"] = 0 },
-                cancellationToken: protocolDeadline.Token);
-            Assert.True(invalidHistoryId.IsError == true);
-            Assert.Contains("id", GetText(invalidHistoryId), StringComparison.OrdinalIgnoreCase);
-            Assert.Equal(historyRequestsAfterSuccess, taiga.Requests.Count(request =>
-                request.Method == "GET" && request.PathAndQuery.StartsWith("/api/v1/history/", StringComparison.Ordinal)));
-
-            var result = await client.CallToolAsync(
-                "list_projects",
-                new Dictionary<string, object?>(),
-                cancellationToken: protocolDeadline.Token);
-            Assert.False(result.IsError == true);
-            var projects = JsonSerializer.Deserialize<JsonElement>(GetText(result));
-            Assert.Equal(JsonValueKind.Array, projects.ValueKind);
-            Assert.Equal(123, projects[0].GetProperty("id").GetInt32());
-
-            var projectRequest = Assert.Single(taiga.Requests, request => request.PathAndQuery.StartsWith("/api/v1/projects", StringComparison.Ordinal));
-            Assert.Equal("Bearer integration-token", projectRequest.Authorization);
-            Assert.DoesNotContain("member=", projectRequest.PathAndQuery);
-            Assert.Contains("page=1", projectRequest.PathAndQuery);
-
-            var memberRequestsBeforeBindingChecks = taiga.Requests.Count(request =>
-                request.Method == "GET" && request.PathAndQuery.StartsWith("/api/v1/memberships", StringComparison.Ordinal));
-            Assert.Equal("error_result", await CallMemberBoundaryAsync(new Dictionary<string, object?>()));
-            Assert.Equal("error_result", await CallMemberBoundaryAsync(new Dictionary<string, object?> { ["projectId"] = null }));
-            Assert.Equal("error_result", await CallMemberBoundaryAsync(new Dictionary<string, object?> { ["projectId"] = 123, ["page"] = null }));
-            Assert.Equal(memberRequestsBeforeBindingChecks, taiga.Requests.Count(request =>
-                request.Method == "GET" && request.PathAndQuery.StartsWith("/api/v1/memberships", StringComparison.Ordinal)));
-
-            var memberPage = await client.CallToolAsync(
-                "list_project_members",
-                new Dictionary<string, object?> { ["projectId"] = 123 },
-                cancellationToken: protocolDeadline.Token);
-            Assert.False(memberPage.IsError == true, GetText(memberPage));
-            var memberEnvelope = JsonSerializer.Deserialize<JsonElement>(GetText(memberPage));
-            Assert.Equal(JsonValueKind.Object, memberEnvelope.ValueKind);
-            Assert.Equal(1, memberEnvelope.GetProperty("page").GetInt32());
-            Assert.Equal(3, memberEnvelope.GetProperty("total").GetInt32());
-            Assert.Equal(2, memberEnvelope.GetProperty("next_page").GetInt32());
-            Assert.True(memberEnvelope.GetProperty("has_more").GetBoolean());
-            var members = memberEnvelope.GetProperty("items").EnumerateArray().ToArray();
-            Assert.Equal(3, members.Length);
-            Assert.Equal(501, members[0].GetProperty("membership_id").GetInt32());
-            Assert.Equal(42, members[0].GetProperty("user_id").GetInt32());
-            Assert.False(members[0].TryGetProperty("email", out _));
-            Assert.False(members[0].TryGetProperty("user_email", out _));
-            Assert.Equal(43, members[1].GetProperty("user_id").GetInt32());
-            Assert.False(members[1].GetProperty("is_user_active").GetBoolean());
-            Assert.False(members[2].TryGetProperty("user_id", out _));
-            Assert.Equal(8, members[2].GetProperty("role_id").GetInt32());
-            var memberRequest = Assert.Single(taiga.Requests, request =>
-                request.Method == "GET" && request.PathAndQuery == "/api/v1/memberships?project=123&page=1");
-            Assert.Equal("Bearer integration-token", memberRequest.Authorization);
-
-            var explicitMemberPage = await client.CallToolAsync(
-                "list_project_members",
-                new Dictionary<string, object?> { ["projectId"] = 123, ["page"] = 4 },
-                cancellationToken: protocolDeadline.Token);
-            Assert.False(explicitMemberPage.IsError == true, GetText(explicitMemberPage));
-            var explicitMemberEnvelope = JsonSerializer.Deserialize<JsonElement>(GetText(explicitMemberPage));
-            Assert.Equal(4, explicitMemberEnvelope.GetProperty("page").GetInt32());
-            Assert.Single(taiga.Requests, request =>
-                request.Method == "GET" && request.PathAndQuery == "/api/v1/memberships?project=123&page=4");
-
-            var memberUserId = members[0].GetProperty("user_id").GetInt32();
-            var membershipId = members[0].GetProperty("membership_id").GetInt32();
-            var assignedFromMember = await client.CallToolAsync(
-                "create_user_story",
-                new Dictionary<string, object?>
-                {
-                    ["projectId"] = 123,
-                    ["subject"] = "Member-driven assignment",
-                    ["assigned_to"] = memberUserId
-                },
-                cancellationToken: protocolDeadline.Token);
-            Assert.False(assignedFromMember.IsError == true, GetText(assignedFromMember));
-            var assignedRequest = Assert.Single(taiga.Requests, request =>
-                request.Method == "POST" && request.PathAndQuery == "/api/v1/userstories" &&
-                request.Body.Contains("Member-driven assignment", StringComparison.Ordinal));
-            using (var assignedBody = JsonDocument.Parse(assignedRequest.Body))
-            {
-                Assert.Equal(memberUserId, assignedBody.RootElement.GetProperty("assigned_to").GetInt32());
-                Assert.NotEqual(membershipId, assignedBody.RootElement.GetProperty("assigned_to").GetInt32());
-            }
-
-            var invalidMember = await client.CallToolAsync(
-                "list_project_members",
-                new Dictionary<string, object?> { ["projectId"] = 0 },
-                cancellationToken: protocolDeadline.Token);
-            Assert.True(invalidMember.IsError == true);
-            Assert.Contains("projectId", GetText(invalidMember));
-
-            taiga.MembershipStatusCode = System.Net.HttpStatusCode.Forbidden;
-            var forbiddenMembers = await client.CallToolAsync(
-                "list_project_members",
-                new Dictionary<string, object?> { ["projectId"] = 123 },
-                cancellationToken: protocolDeadline.Token);
-            Assert.True(forbiddenMembers.IsError == true);
-            Assert.Contains("403", GetText(forbiddenMembers));
-            Assert.Contains("permission denied", GetText(forbiddenMembers), StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("synthetic membership secret", GetText(forbiddenMembers));
-            taiga.MembershipStatusCode = System.Net.HttpStatusCode.OK;
-
-            var issuePage = await client.CallToolAsync(
-                "list_issues",
-                new Dictionary<string, object?>
-                {
-                    ["projectId"] = 123,
-                    ["statusIds"] = new[] { 1 },
-                    ["includePageInfo"] = true
-                },
-                cancellationToken: protocolDeadline.Token);
-            Assert.False(issuePage.IsError == true);
-            var page = JsonSerializer.Deserialize<JsonElement>(GetText(issuePage));
-            Assert.Equal(JsonValueKind.Object, page.ValueKind);
-            Assert.Equal(JsonValueKind.Array, page.GetProperty("items").ValueKind);
-            Assert.True(page.TryGetProperty("total", out var total));
-            Assert.Equal(JsonValueKind.Null, total.ValueKind);
-            var issueRequest = taiga.Requests.Last(request => request.PathAndQuery.Contains("/api/v1/issues", StringComparison.Ordinal));
-            Assert.Equal("/api/v1/issues?project=123&page=1&status=1", issueRequest.PathAndQuery);
-
-            var epicPage = await client.CallToolAsync(
-                "list_epics",
-                new Dictionary<string, object?>
-                {
-                    ["projectId"] = 123,
-                    ["page"] = 3,
-                    ["statusIds"] = new[] { 7 },
-                    ["assignedTo"] = 42,
-                    ["tags"] = new[] { "a&b" },
-                    ["query"] = "fix & revisión",
-                    ["includeClosed"] = true
-                },
-                cancellationToken: protocolDeadline.Token);
-            Assert.False(epicPage.IsError == true);
-            var epicEnvelope = JsonSerializer.Deserialize<JsonElement>(GetText(epicPage));
-            Assert.Equal(JsonValueKind.Object, epicEnvelope.ValueKind);
-            Assert.Equal(3, epicEnvelope.GetProperty("page").GetInt32());
-            Assert.Equal(301, epicEnvelope.GetProperty("items")[0].GetProperty("id").GetInt32());
-            Assert.Equal("#336699", epicEnvelope.GetProperty("items")[0].GetProperty("color").GetString());
-            var epicRequest = taiga.Requests.Last(request => request.PathAndQuery.Contains("/api/v1/epics", StringComparison.Ordinal));
-            Assert.Equal(
-                "/api/v1/epics?project=123&page=3&status=7&assigned_to=42&tags=a%26b&q=fix%20%26%20revisi%C3%B3n",
-                epicRequest.PathAndQuery);
-
-            var omittedEpicStatusPage = await client.CallToolAsync(
-                "list_epic_statuses",
-                new Dictionary<string, object?> { ["projectId"] = 123 },
-                cancellationToken: protocolDeadline.Token);
-            Assert.False(omittedEpicStatusPage.IsError == true, GetText(omittedEpicStatusPage));
-            var omittedEpicStatusEnvelope = JsonSerializer.Deserialize<JsonElement>(GetText(omittedEpicStatusPage));
-            Assert.Equal(1, omittedEpicStatusEnvelope.GetProperty("page").GetInt32());
-            Assert.Equal(3, omittedEpicStatusEnvelope.GetProperty("items").GetArrayLength());
-            Assert.Equal(JsonValueKind.Number, omittedEpicStatusEnvelope.GetProperty("total").ValueKind);
-            Assert.False(omittedEpicStatusEnvelope.GetProperty("items")[0].TryGetProperty("is_archived", out _));
-            Assert.False(omittedEpicStatusEnvelope.GetProperty("items")[0].TryGetProperty("wip_limit", out _));
-            var omittedEpicStatusRequest = taiga.Requests.Last(request =>
-                request.Method == "GET" && request.PathAndQuery.StartsWith("/api/v1/epic-statuses?", StringComparison.Ordinal));
-            Assert.Equal("/api/v1/epic-statuses?project=123&page=1", omittedEpicStatusRequest.PathAndQuery);
-
-            var epicStatusRequestsBeforeBindingChecks = taiga.Requests.Count(request =>
-                request.Method == "GET" && request.PathAndQuery.StartsWith("/api/v1/epic-statuses?", StringComparison.Ordinal));
-            Assert.Equal("error_result", await CallEpicStatusBoundaryAsync(new Dictionary<string, object?>()));
-            Assert.Equal("error_result", await CallEpicStatusBoundaryAsync(new Dictionary<string, object?> { ["projectId"] = null }));
-            Assert.Equal("error_result", await CallEpicStatusBoundaryAsync(new Dictionary<string, object?> { ["projectId"] = 123, ["page"] = null }));
-            Assert.Equal(epicStatusRequestsBeforeBindingChecks, taiga.Requests.Count(request =>
-                request.Method == "GET" && request.PathAndQuery.StartsWith("/api/v1/epic-statuses?", StringComparison.Ordinal)));
-
-            var epicStatusPage = await client.CallToolAsync(
-                "list_epic_statuses",
-                new Dictionary<string, object?>
-                {
-                    ["projectId"] = 123,
-                    ["page"] = 2
-                },
-                cancellationToken: protocolDeadline.Token);
-            Assert.False(epicStatusPage.IsError == true, GetText(epicStatusPage));
-            var epicStatusEnvelope = JsonSerializer.Deserialize<JsonElement>(GetText(epicStatusPage));
-            Assert.Equal(2, epicStatusEnvelope.GetProperty("page").GetInt32());
-            Assert.Equal(3, epicStatusEnvelope.GetProperty("total").GetInt32());
-            Assert.Equal(3, epicStatusEnvelope.GetProperty("next_page").GetInt32());
-            Assert.True(epicStatusEnvelope.GetProperty("has_more").GetBoolean());
-            var epicStatuses = epicStatusEnvelope.GetProperty("items").EnumerateArray().ToArray();
-            Assert.Equal(3, epicStatuses.Length);
-            Assert.Equal("Terminé", epicStatuses[1].GetProperty("name").GetString());
-            Assert.True(epicStatuses[1].GetProperty("is_closed").GetBoolean());
-            Assert.False(epicStatuses[1].TryGetProperty("is_archived", out _));
-            Assert.False(epicStatuses[1].TryGetProperty("wip_limit", out _));
-            var returnedOpenEpicStatusId = epicStatuses[0].GetProperty("id").GetInt32();
-            var returnedClosedEpicStatusId = epicStatuses[1].GetProperty("id").GetInt32();
-            Assert.Equal(7, returnedOpenEpicStatusId);
-            Assert.Equal(8, returnedClosedEpicStatusId);
-            var epicStatusRequest = taiga.Requests.Last(request =>
-                request.Method == "GET" && request.PathAndQuery.StartsWith("/api/v1/epic-statuses?", StringComparison.Ordinal));
-            Assert.Equal("/api/v1/epic-statuses?project=123&page=2", epicStatusRequest.PathAndQuery);
-
-            taiga.EpicStatusStatusCode = System.Net.HttpStatusCode.Forbidden;
-            var forbiddenEpicStatuses = await client.CallToolAsync(
-                "list_epic_statuses",
-                new Dictionary<string, object?> { ["projectId"] = 123 },
-                cancellationToken: protocolDeadline.Token);
-            Assert.True(forbiddenEpicStatuses.IsError == true);
-            Assert.Contains("403", GetText(forbiddenEpicStatuses));
-            Assert.Contains("permission denied", GetText(forbiddenEpicStatuses), StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("synthetic epic status secret", GetText(forbiddenEpicStatuses));
-            taiga.EpicStatusStatusCode = System.Net.HttpStatusCode.OK;
-
-            var epicDetail = await client.CallToolAsync(
-                "get_epic",
-                new Dictionary<string, object?> { ["epicId"] = 301 },
-                cancellationToken: protocolDeadline.Token);
-            Assert.False(epicDetail.IsError == true);
-            var epicDetailJson = JsonSerializer.Deserialize<JsonElement>(GetText(epicDetail));
-            Assert.Equal(301, epicDetailJson.GetProperty("id").GetInt32());
-            Assert.Equal("**Acceptance:** preserve Markdown and Unicode — ✓", epicDetailJson.GetProperty("description").GetString());
-            Assert.Equal(4, epicDetailJson.GetProperty("version").GetInt32());
-            Assert.Equal(3, epicDetailJson.GetProperty("user_stories_counts").GetProperty("total").GetInt32());
-            Assert.False(epicDetailJson.TryGetProperty("assigned_to", out _));
-            var epicDetailRequest = Assert.Single(taiga.Requests, request =>
-                request.Method == "GET" && request.PathAndQuery == "/api/v1/epics/301");
-            Assert.Equal("Bearer integration-token", epicDetailRequest.Authorization);
-            Assert.DoesNotContain(taiga.Requests, request => request.PathAndQuery.Contains("related_userstories", StringComparison.Ordinal));
-
-            var linked = await client.CallToolAsync(
-                "link_user_story_to_epic",
-                new Dictionary<string, object?>
-                {
-                    ["epicId"] = 301,
-                    ["userStoryId"] = 102,
-                    ["order"] = 9001
-                },
-                cancellationToken: protocolDeadline.Token);
-            Assert.False(linked.IsError == true, GetText(linked));
-            var linkedJson = JsonSerializer.Deserialize<JsonElement>(GetText(linked));
-            Assert.Equal(301, linkedJson.GetProperty("epic_id").GetInt32());
-            Assert.Equal(102, linkedJson.GetProperty("user_story_id").GetInt32());
-            Assert.Equal(9001, linkedJson.GetProperty("order").GetInt64());
-            Assert.True(linkedJson.GetProperty("created").GetBoolean());
-            var linkPost = Assert.Single(taiga.Requests, request =>
-                request.Method == "POST" && request.PathAndQuery == "/api/v1/epics/301/related_userstories");
-            using (var linkBody = JsonDocument.Parse(linkPost.Body))
-            {
-                Assert.Equal(301, linkBody.RootElement.GetProperty("epic").GetInt32());
-                Assert.Equal(102, linkBody.RootElement.GetProperty("user_story").GetInt32());
-                Assert.Equal(9001, linkBody.RootElement.GetProperty("order").GetInt64());
-            }
-
-            var repeatedLink = await client.CallToolAsync(
-                "link_user_story_to_epic",
-                new Dictionary<string, object?>
-                {
-                    ["epicId"] = 301,
-                    ["userStoryId"] = 102
-                },
-                cancellationToken: protocolDeadline.Token);
-            Assert.False(repeatedLink.IsError == true, GetText(repeatedLink));
-            var repeatedLinkJson = JsonSerializer.Deserialize<JsonElement>(GetText(repeatedLink));
-            Assert.Equal(9001, repeatedLinkJson.GetProperty("order").GetInt64());
-            Assert.False(repeatedLinkJson.GetProperty("created").GetBoolean());
-            Assert.DoesNotContain(taiga.Requests, request =>
-                request.Method == "POST" && request.PathAndQuery == "/api/v1/epics/301/related_userstories" &&
-                request.Body == "{\"epic\":301,\"user_story\":102}");
-
-            var relationshipListRequestsBefore = taiga.Requests.Count(request =>
-                request.Method == "GET" && request.PathAndQuery.StartsWith("/api/v1/epics/301/related_userstories?", StringComparison.Ordinal));
-            var storyDetailRequestsBeforeRelationshipList = taiga.Requests.Count(request =>
-                request.Method == "GET" && request.PathAndQuery == "/api/v1/userstories/102");
-            var relationshipPage = await client.CallToolAsync(
-                "list_epic_user_stories",
-                new Dictionary<string, object?> { ["epicId"] = 301 },
-                cancellationToken: protocolDeadline.Token);
-            Assert.False(relationshipPage.IsError == true, GetText(relationshipPage));
-            var relationshipEnvelope = JsonSerializer.Deserialize<JsonElement>(GetText(relationshipPage));
-            Assert.Equal(1, relationshipEnvelope.GetProperty("page").GetInt32());
-            Assert.Equal(1, relationshipEnvelope.GetProperty("total").GetInt32());
-            Assert.False(relationshipEnvelope.GetProperty("has_more").GetBoolean());
-            var relationship = Assert.Single(relationshipEnvelope.GetProperty("items").EnumerateArray());
-            Assert.Equal(301, relationship.GetProperty("epic_id").GetInt32());
-            Assert.Equal(102, relationship.GetProperty("user_story_id").GetInt32());
-            Assert.Equal(9001, relationship.GetProperty("order").GetInt64());
-            Assert.False(relationship.TryGetProperty("created", out _));
-            var relationshipListRequest = Assert.Single(taiga.Requests, request =>
-                request.Method == "GET" && request.PathAndQuery.StartsWith("/api/v1/epics/301/related_userstories?", StringComparison.Ordinal));
-            Assert.Equal("/api/v1/epics/301/related_userstories?page=1", relationshipListRequest.PathAndQuery);
-            Assert.Equal(relationshipListRequestsBefore + 1, taiga.Requests.Count(request =>
-                request.Method == "GET" && request.PathAndQuery.StartsWith("/api/v1/epics/301/related_userstories?", StringComparison.Ordinal)));
-            Assert.Equal(storyDetailRequestsBeforeRelationshipList, taiga.Requests.Count(request =>
-                request.Method == "GET" && request.PathAndQuery == "/api/v1/userstories/102"));
-
-            var selectedStory = await client.CallToolAsync(
-                "get_user_story",
-                new Dictionary<string, object?> { ["userStoryId"] = relationship.GetProperty("user_story_id").GetInt32() },
-                cancellationToken: protocolDeadline.Token);
-            Assert.False(selectedStory.IsError == true, GetText(selectedStory));
-            Assert.Equal(102, JsonSerializer.Deserialize<JsonElement>(GetText(selectedStory)).GetProperty("id").GetInt32());
-
-            var unlinked = await client.CallToolAsync(
-                "unlink_user_story_from_epic",
-                new Dictionary<string, object?>
-                {
-                    ["epicId"] = 301,
-                    ["userStoryId"] = 102
-                },
-                cancellationToken: protocolDeadline.Token);
-            Assert.False(unlinked.IsError == true, GetText(unlinked));
-            var unlinkJson = JsonSerializer.Deserialize<JsonElement>(GetText(unlinked));
-            Assert.Equal(301, unlinkJson.GetProperty("epic_id").GetInt32());
-            Assert.Equal(102, unlinkJson.GetProperty("user_story_id").GetInt32());
-            Assert.True(unlinkJson.GetProperty("removed").GetBoolean());
-            var unlinkRequest = Assert.Single(taiga.Requests, request =>
-                request.Method == "DELETE" && request.PathAndQuery == "/api/v1/epics/301/related_userstories/102");
-            Assert.Equal(string.Empty, unlinkRequest.Body);
-            Assert.DoesNotContain(taiga.Requests, request =>
-                request.Method is "PATCH" or "DELETE" &&
-                (request.PathAndQuery == "/api/v1/epics/301" || request.PathAndQuery == "/api/v1/userstories/102"));
-
-            var relationshipPageAfterUnlink = await client.CallToolAsync(
-                "list_epic_user_stories",
-                new Dictionary<string, object?> { ["epicId"] = 301 },
-                cancellationToken: protocolDeadline.Token);
-            Assert.False(relationshipPageAfterUnlink.IsError == true, GetText(relationshipPageAfterUnlink));
-            var relationshipEnvelopeAfterUnlink = JsonSerializer.Deserialize<JsonElement>(GetText(relationshipPageAfterUnlink));
-            Assert.Empty(relationshipEnvelopeAfterUnlink.GetProperty("items").EnumerateArray());
-            Assert.Equal(0, relationshipEnvelopeAfterUnlink.GetProperty("total").GetInt32());
-
-            var repeatedUnlink = await client.CallToolAsync(
-                "unlink_user_story_from_epic",
-                new Dictionary<string, object?> { ["epicId"] = 301, ["userStoryId"] = 102 },
-                cancellationToken: protocolDeadline.Token);
-            Assert.True(repeatedUnlink.IsError == true);
-            Assert.Contains("404", GetText(repeatedUnlink));
-            Assert.Contains("resource not found", GetText(repeatedUnlink), StringComparison.OrdinalIgnoreCase);
-
-            var missingUnlinkArgument = await client.CallToolAsync(
-                "unlink_user_story_from_epic",
-                new Dictionary<string, object?> { ["epicId"] = 301 },
-                cancellationToken: protocolDeadline.Token);
-            Assert.True(missingUnlinkArgument.IsError == true);
-            var nullUnlinkArgument = await client.CallToolAsync(
-                "unlink_user_story_from_epic",
-                new Dictionary<string, object?> { ["epicId"] = null, ["userStoryId"] = 102 },
-                cancellationToken: protocolDeadline.Token);
-            Assert.True(nullUnlinkArgument.IsError == true);
-
-            taiga.EpicStoryUnlinkStatusCode = System.Net.HttpStatusCode.Forbidden;
-            var forbiddenUnlink = await client.CallToolAsync(
-                "unlink_user_story_from_epic",
-                new Dictionary<string, object?> { ["epicId"] = 301, ["userStoryId"] = 102 },
-                cancellationToken: protocolDeadline.Token);
-            Assert.True(forbiddenUnlink.IsError == true);
-            Assert.Contains("403", GetText(forbiddenUnlink));
-            Assert.Contains("permission denied", GetText(forbiddenUnlink), StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("synthetic unlink secret", GetText(forbiddenUnlink));
-            taiga.EpicStoryUnlinkStatusCode = System.Net.HttpStatusCode.NoContent;
-
-            var missingRelationshipEpic = await client.CallToolAsync(
-                "list_epic_user_stories",
-                new Dictionary<string, object?>(),
-                cancellationToken: protocolDeadline.Token);
-            Assert.True(missingRelationshipEpic.IsError == true);
-            var nullRelationshipPage = await client.CallToolAsync(
-                "list_epic_user_stories",
-                new Dictionary<string, object?> { ["epicId"] = 301, ["page"] = null },
-                cancellationToken: protocolDeadline.Token);
-            Assert.True(nullRelationshipPage.IsError == true);
-
-            taiga.EpicStoryListStatusCode = System.Net.HttpStatusCode.Forbidden;
-            var forbiddenRelationshipList = await client.CallToolAsync(
-                "list_epic_user_stories",
-                new Dictionary<string, object?> { ["epicId"] = 301 },
-                cancellationToken: protocolDeadline.Token);
-            Assert.True(forbiddenRelationshipList.IsError == true);
-            Assert.Contains("403", GetText(forbiddenRelationshipList));
-            Assert.Contains("permission denied", GetText(forbiddenRelationshipList), StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("synthetic relationship list secret", GetText(forbiddenRelationshipList));
-            taiga.EpicStoryListStatusCode = System.Net.HttpStatusCode.OK;
-
-            taiga.EpicDetailStatusCode = System.Net.HttpStatusCode.Forbidden;
-            var forbiddenEpic = await client.CallToolAsync(
-                "get_epic",
-                new Dictionary<string, object?> { ["epicId"] = 301 },
-                cancellationToken: protocolDeadline.Token);
-            Assert.True(forbiddenEpic.IsError == true);
-            Assert.Contains("403", GetText(forbiddenEpic));
-            Assert.Contains("permission denied", GetText(forbiddenEpic), StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("synthetic epic detail secret", GetText(forbiddenEpic));
-
-            taiga.EpicDetailStatusCode = System.Net.HttpStatusCode.NotFound;
-            var missingEpic = await client.CallToolAsync(
-                "get_epic",
-                new Dictionary<string, object?> { ["epicId"] = 301 },
-                cancellationToken: protocolDeadline.Token);
-            Assert.True(missingEpic.IsError == true);
-            Assert.Contains("404", GetText(missingEpic));
-            Assert.Contains("resource not found", GetText(missingEpic), StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("synthetic epic detail secret", GetText(missingEpic));
-
-            var storyPage = await client.CallToolAsync(
-                "list_user_stories",
-                new Dictionary<string, object?>
-                {
-                    ["projectId"] = 123,
-                    ["page"] = 2,
-                    ["statusIds"] = new[] { 2, 3 },
-                    ["assignedTo"] = 42,
-                    ["backlogOnly"] = true,
-                    ["tags"] = new[] { "a&b" },
-                    ["query"] = "fix & revisión",
-                    ["includeClosed"] = true,
-                    ["includeArchived"] = true,
-                    ["includePageInfo"] = true
-                },
-                cancellationToken: protocolDeadline.Token);
-            Assert.False(storyPage.IsError == true);
-            var storyEnvelope = JsonSerializer.Deserialize<JsonElement>(GetText(storyPage));
-            Assert.Equal(JsonValueKind.Object, storyEnvelope.ValueKind);
-            Assert.Equal(2, storyEnvelope.GetProperty("page").GetInt32());
-            Assert.Equal(JsonValueKind.Array, storyEnvelope.GetProperty("items").ValueKind);
-            Assert.False(storyEnvelope.GetProperty("items")[0].TryGetProperty("version", out _));
-            var storyRequest = taiga.Requests.Last(request => request.PathAndQuery.Contains("/api/v1/userstories", StringComparison.Ordinal));
-            Assert.Equal(
-                "/api/v1/userstories?project=123&page=2&status=2%2C3&assigned_to=42&milestone__isnull=true&tags=a%26b&q=fix%20%26%20revisi%C3%B3n",
-                storyRequest.PathAndQuery);
-
-            var omittedStoryStatusPage = await client.CallToolAsync(
-                "list_user_story_statuses",
-                new Dictionary<string, object?> { ["projectId"] = 123 },
-                cancellationToken: protocolDeadline.Token);
-            Assert.False(omittedStoryStatusPage.IsError == true, GetText(omittedStoryStatusPage));
-            var omittedStoryStatusEnvelope = JsonSerializer.Deserialize<JsonElement>(GetText(omittedStoryStatusPage));
-            Assert.Equal(1, omittedStoryStatusEnvelope.GetProperty("page").GetInt32());
-            Assert.Equal(3, omittedStoryStatusEnvelope.GetProperty("items").GetArrayLength());
-            var omittedStoryStatusRequest = taiga.Requests.Last(request =>
-                request.Method == "GET" && request.PathAndQuery.StartsWith("/api/v1/userstory-statuses?", StringComparison.Ordinal));
-            Assert.Equal("/api/v1/userstory-statuses?project=123&page=1", omittedStoryStatusRequest.PathAndQuery);
-
-            var statusRequestsBeforeBindingChecks = taiga.Requests.Count(request =>
-                request.Method == "GET" && request.PathAndQuery.StartsWith("/api/v1/userstory-statuses?", StringComparison.Ordinal));
-            Assert.Equal("error_result", await CallStoryStatusBoundaryAsync(new Dictionary<string, object?>()));
-            Assert.Equal("error_result", await CallStoryStatusBoundaryAsync(new Dictionary<string, object?> { ["projectId"] = null }));
-            Assert.Equal("error_result", await CallStoryStatusBoundaryAsync(new Dictionary<string, object?> { ["projectId"] = 123, ["page"] = null }));
-            Assert.Equal(statusRequestsBeforeBindingChecks, taiga.Requests.Count(request =>
-                request.Method == "GET" && request.PathAndQuery.StartsWith("/api/v1/userstory-statuses?", StringComparison.Ordinal)));
-
-            var storyStatusPage = await client.CallToolAsync(
-                "list_user_story_statuses",
-                new Dictionary<string, object?>
-                {
-                    ["projectId"] = 123,
-                    ["page"] = 2
-                },
-                cancellationToken: protocolDeadline.Token);
-            Assert.False(storyStatusPage.IsError == true, GetText(storyStatusPage));
-            var storyStatusEnvelope = JsonSerializer.Deserialize<JsonElement>(GetText(storyStatusPage));
-            Assert.Equal(2, storyStatusEnvelope.GetProperty("page").GetInt32());
-            Assert.Equal(JsonValueKind.Null, storyStatusEnvelope.GetProperty("total").ValueKind);
-            var storyStatuses = storyStatusEnvelope.GetProperty("items").EnumerateArray().ToArray();
-            Assert.Equal(3, storyStatuses.Length);
-            Assert.Equal("Terminado", storyStatuses[1].GetProperty("name").GetString());
-            Assert.True(storyStatuses[1].GetProperty("is_closed").GetBoolean());
-            Assert.True(storyStatuses[2].GetProperty("is_archived").GetBoolean());
-            var storyStatusRequest = taiga.Requests.Last(request =>
-                request.Method == "GET" && request.PathAndQuery.StartsWith("/api/v1/userstory-statuses?", StringComparison.Ordinal));
-            Assert.Equal("/api/v1/userstory-statuses?project=123&page=2", storyStatusRequest.PathAndQuery);
-
-            var invalidStoryStatusCall = await client.CallToolAsync(
-                "list_user_story_statuses",
-                new Dictionary<string, object?> { ["projectId"] = 0 },
-                cancellationToken: protocolDeadline.Token);
-            Assert.True(invalidStoryStatusCall.IsError == true);
-            Assert.Contains("positive", GetText(invalidStoryStatusCall), StringComparison.OrdinalIgnoreCase);
-
-            var omittedTaskStatusPage = await client.CallToolAsync(
-                "list_task_statuses",
-                new Dictionary<string, object?> { ["projectId"] = 123 },
-                cancellationToken: protocolDeadline.Token);
-            Assert.False(omittedTaskStatusPage.IsError == true, GetText(omittedTaskStatusPage));
-            var omittedTaskStatusEnvelope = JsonSerializer.Deserialize<JsonElement>(GetText(omittedTaskStatusPage));
-            Assert.Equal(1, omittedTaskStatusEnvelope.GetProperty("page").GetInt32());
-            Assert.Equal(3, omittedTaskStatusEnvelope.GetProperty("items").GetArrayLength());
-            Assert.False(omittedTaskStatusEnvelope.GetProperty("items")[0].TryGetProperty("is_archived", out _));
-            Assert.False(omittedTaskStatusEnvelope.GetProperty("items")[0].TryGetProperty("wip_limit", out _));
-            var omittedTaskStatusRequest = taiga.Requests.Last(request =>
-                request.Method == "GET" && request.PathAndQuery.StartsWith("/api/v1/task-statuses?", StringComparison.Ordinal));
-            Assert.Equal("/api/v1/task-statuses?project=123&page=1", omittedTaskStatusRequest.PathAndQuery);
-
-            var taskStatusRequestsBeforeBindingChecks = taiga.Requests.Count(request =>
-                request.Method == "GET" && request.PathAndQuery.StartsWith("/api/v1/task-statuses?", StringComparison.Ordinal));
-            Assert.Equal("error_result", await CallTaskStatusBoundaryAsync(new Dictionary<string, object?>()));
-            Assert.Equal("error_result", await CallTaskStatusBoundaryAsync(new Dictionary<string, object?> { ["projectId"] = null }));
-            Assert.Equal("error_result", await CallTaskStatusBoundaryAsync(new Dictionary<string, object?> { ["projectId"] = 123, ["page"] = null }));
-            Assert.Equal(taskStatusRequestsBeforeBindingChecks, taiga.Requests.Count(request =>
-                request.Method == "GET" && request.PathAndQuery.StartsWith("/api/v1/task-statuses?", StringComparison.Ordinal)));
-
-            var taskStatusPage = await client.CallToolAsync(
-                "list_task_statuses",
-                new Dictionary<string, object?>
-                {
-                    ["projectId"] = 123,
-                    ["page"] = 2
-                },
-                cancellationToken: protocolDeadline.Token);
-            Assert.False(taskStatusPage.IsError == true, GetText(taskStatusPage));
-            var taskStatusEnvelope = JsonSerializer.Deserialize<JsonElement>(GetText(taskStatusPage));
-            Assert.Equal(2, taskStatusEnvelope.GetProperty("page").GetInt32());
-            var taskStatuses = taskStatusEnvelope.GetProperty("items").EnumerateArray().ToArray();
-            Assert.Equal(3, taskStatuses.Length);
-            Assert.Equal("Terminé", taskStatuses[1].GetProperty("name").GetString());
-            Assert.True(taskStatuses[1].GetProperty("is_closed").GetBoolean());
-            Assert.False(taskStatuses[1].TryGetProperty("is_archived", out _));
-            Assert.False(taskStatuses[1].TryGetProperty("wip_limit", out _));
-            var returnedOpenTaskStatusId = taskStatuses[0].GetProperty("id").GetInt32();
-            var returnedClosedTaskStatusId = taskStatuses[1].GetProperty("id").GetInt32();
-            var taskStatusRequest = taiga.Requests.Last(request =>
-                request.Method == "GET" && request.PathAndQuery.StartsWith("/api/v1/task-statuses?", StringComparison.Ordinal));
-            Assert.Equal("/api/v1/task-statuses?project=123&page=2", taskStatusRequest.PathAndQuery);
-
-            var storyDetail = await client.CallToolAsync(
-                "get_user_story",
-                new Dictionary<string, object?> { ["userStoryId"] = 90 },
-                cancellationToken: protocolDeadline.Token);
-            Assert.False(storyDetail.IsError == true);
-            var detail = JsonSerializer.Deserialize<JsonElement>(GetText(storyDetail));
-            Assert.Equal(90, detail.GetProperty("id").GetInt32());
-            Assert.Equal(4, detail.GetProperty("version").GetInt32());
-            Assert.Equal("**Ready**", detail.GetProperty("description").GetString());
-            var storyDetailRequest = Assert.Single(taiga.Requests, request => request.PathAndQuery == "/api/v1/userstories/90");
-            Assert.Equal("Bearer integration-token", storyDetailRequest.Authorization);
-
-            var taskPage = await client.CallToolAsync(
-                "list_tasks",
-                new Dictionary<string, object?>
-                {
-                    ["projectId"] = 123,
-                    ["page"] = 2,
-                    ["userStoryId"] = 102,
-                    ["milestoneId"] = 55,
-                    ["statusIds"] = new[] { returnedOpenTaskStatusId },
-                    ["assignedTo"] = 42,
-                    ["tags"] = new[] { "a&b" },
-                    ["query"] = "fix & revisión",
-                    ["includeClosed"] = true
-                },
-                cancellationToken: protocolDeadline.Token);
-            Assert.False(taskPage.IsError == true);
-            var taskEnvelope = JsonSerializer.Deserialize<JsonElement>(GetText(taskPage));
-            Assert.Equal(JsonValueKind.Object, taskEnvelope.ValueKind);
-            Assert.Equal(2, taskEnvelope.GetProperty("page").GetInt32());
-            var task = Assert.Single(taskEnvelope.GetProperty("items").EnumerateArray());
-            Assert.Equal(203, task.GetProperty("id").GetInt32());
-            Assert.Equal(102, task.GetProperty("user_story").GetInt32());
-            Assert.Equal(55, task.GetProperty("milestone").GetInt32());
-            Assert.True(taskEnvelope.GetProperty("total").GetInt32() == 1);
-            var taskRequest = Assert.Single(taiga.Requests, request =>
-                request.Method == "GET" && request.PathAndQuery.StartsWith("/api/v1/tasks?project=", StringComparison.Ordinal));
-            Assert.Equal(
-                $"/api/v1/tasks?project=123&page=2&status={returnedOpenTaskStatusId}&user_story=102&milestone=55&assigned_to=42&tags=a%26b&q=fix%20%26%20revisi%C3%B3n",
-                taskRequest.PathAndQuery);
-            Assert.Equal("Bearer integration-token", taskRequest.Authorization);
-
-            var taskDetail = await client.CallToolAsync(
-                "get_task",
-                new Dictionary<string, object?> { ["taskId"] = 203 },
-                cancellationToken: protocolDeadline.Token);
-            Assert.False(taskDetail.IsError == true);
-            var taskDetailJson = JsonSerializer.Deserialize<JsonElement>(GetText(taskDetail));
-            Assert.Equal(JsonValueKind.Object, taskDetailJson.ValueKind);
-            Assert.Equal(203, taskDetailJson.GetProperty("id").GetInt32());
-            Assert.Equal(17, taskDetailJson.GetProperty("ref").GetInt32());
-            Assert.Equal(2, taskDetailJson.GetProperty("version").GetInt32());
-            Assert.Equal("**Acceptance:** preserve Markdown and Unicode — ✓", taskDetailJson.GetProperty("description").GetString());
-            var taskDetailRequest = Assert.Single(taiga.Requests, request => request.PathAndQuery == "/api/v1/tasks/203");
-            Assert.Equal("Bearer integration-token", taskDetailRequest.Authorization);
-
-            var updatedTask = await client.CallToolAsync(
-                "update_task",
-                new Dictionary<string, object?>
-                {
-                    ["taskId"] = 203,
-                    ["version"] = 2,
-                    ["status"] = returnedClosedTaskStatusId,
-                    ["description"] = string.Empty,
-                    ["tags"] = Array.Empty<string>(),
-                    ["isBlocked"] = false,
-                    ["blockedNote"] = string.Empty,
-                    ["clearFields"] = null
-                },
-                cancellationToken: protocolDeadline.Token);
-            Assert.False(updatedTask.IsError == true, GetText(updatedTask));
-            var updatedTaskJson = JsonSerializer.Deserialize<JsonElement>(GetText(updatedTask));
-            Assert.Equal(3, updatedTaskJson.GetProperty("version").GetInt32());
-            Assert.Equal(string.Empty, updatedTaskJson.GetProperty("description").GetString());
-            Assert.Empty(updatedTaskJson.GetProperty("tags").EnumerateArray());
-            Assert.False(updatedTaskJson.GetProperty("is_blocked").GetBoolean());
-            using var updatedTaskBody = JsonDocument.Parse(
-                taiga.Requests.Last(request => request.Method == "PATCH" && request.PathAndQuery == "/api/v1/tasks/203").Body);
-            AssertPatchProperties(updatedTaskBody.RootElement, "blocked_note", "description", "is_blocked", "status", "tags", "version");
-            Assert.Equal(returnedClosedTaskStatusId, updatedTaskBody.RootElement.GetProperty("status").GetInt32());
-            Assert.Equal(2, updatedTaskBody.RootElement.GetProperty("version").GetInt32());
-            Assert.Equal(string.Empty, updatedTaskBody.RootElement.GetProperty("blocked_note").GetString());
-            Assert.False(updatedTaskBody.RootElement.TryGetProperty("assigned_to", out _));
-
-            var createdTask = await client.CallToolAsync(
-                "create_task",
-                new Dictionary<string, object?>
-                {
-                    ["projectId"] = 123,
-                    ["subject"] = "Integration child task",
-                    ["userStoryId"] = 103,
-                    ["description"] = "Acceptance: complete the saved-search endpoint.",
-                    ["status"] = 11,
-                    ["assigned_to"] = 42,
-                    ["tags"] = new[] { "search" }
-                },
-                cancellationToken: protocolDeadline.Token);
-            Assert.False(createdTask.IsError == true, GetText(createdTask));
-            var createdTaskJson = JsonSerializer.Deserialize<JsonElement>(GetText(createdTask));
-            Assert.Equal(204, createdTaskJson.GetProperty("id").GetInt32());
-            Assert.Equal(103, createdTaskJson.GetProperty("user_story").GetInt32());
-            Assert.Equal(55, createdTaskJson.GetProperty("milestone").GetInt32());
-            var parentRequest = Assert.Single(taiga.Requests, request => request.Method == "GET" && request.PathAndQuery == "/api/v1/userstories/103");
-            Assert.Equal("Bearer integration-token", parentRequest.Authorization);
-            var createTaskRequest = Assert.Single(taiga.Requests, request => request.Method == "POST" && request.PathAndQuery == "/api/v1/tasks");
-            using var createTaskBody = JsonDocument.Parse(createTaskRequest.Body);
-            Assert.Equal(103, createTaskBody.RootElement.GetProperty("user_story").GetInt32());
-            Assert.False(createTaskBody.RootElement.TryGetProperty("milestone", out _));
-
-            var createdTaskReadBack = await client.CallToolAsync(
-                "get_task",
-                new Dictionary<string, object?> { ["taskId"] = 204 },
-                cancellationToken: protocolDeadline.Token);
-            Assert.False(createdTaskReadBack.IsError == true);
-            var createdTaskReadBackJson = JsonSerializer.Deserialize<JsonElement>(GetText(createdTaskReadBack));
-            Assert.Equal(204, createdTaskReadBackJson.GetProperty("id").GetInt32());
-            Assert.Equal(103, createdTaskReadBackJson.GetProperty("user_story").GetInt32());
-            Assert.Equal(55, createdTaskReadBackJson.GetProperty("milestone").GetInt32());
-            Assert.Equal(1, createdTaskReadBackJson.GetProperty("version").GetInt32());
-            Assert.Single(taiga.Requests, request => request.Method == "GET" && request.PathAndQuery == "/api/v1/tasks/204");
-
-            var standaloneTask = await client.CallToolAsync(
-                "create_task",
-                new Dictionary<string, object?>
-                {
-                    ["projectId"] = 123,
-                    ["subject"] = "Standalone task"
-                },
-                cancellationToken: protocolDeadline.Token);
-            Assert.False(standaloneTask.IsError == true);
-            var standaloneTaskJson = JsonSerializer.Deserialize<JsonElement>(GetText(standaloneTask));
-            Assert.Equal(205, standaloneTaskJson.GetProperty("id").GetInt32());
-            Assert.False(standaloneTaskJson.TryGetProperty("user_story", out _));
-            Assert.False(standaloneTaskJson.TryGetProperty("milestone", out _));
-            using var standaloneTaskBody = JsonDocument.Parse(
-                taiga.Requests.Last(request => request.Method == "POST" && request.PathAndQuery == "/api/v1/tasks").Body);
-            Assert.Equal(
-                new[] { "project", "subject" },
-                standaloneTaskBody.RootElement.EnumerateObject().Select(property => property.Name).ToArray());
-
-            var explicitTask = await client.CallToolAsync(
-                "create_task",
-                new Dictionary<string, object?>
-                {
-                    ["projectId"] = 123,
-                    ["subject"] = "Explicit task values",
-                    ["userStoryId"] = null,
-                    ["milestoneId"] = null,
-                    ["description"] = "",
-                    ["tags"] = Array.Empty<string>()
-                },
-                cancellationToken: protocolDeadline.Token);
-            Assert.False(explicitTask.IsError == true);
-            using var explicitTaskBody = JsonDocument.Parse(
-                taiga.Requests.Last(request => request.Method == "POST" && request.PathAndQuery == "/api/v1/tasks").Body);
-            Assert.Equal("", explicitTaskBody.RootElement.GetProperty("description").GetString());
-            Assert.Empty(explicitTaskBody.RootElement.GetProperty("tags").EnumerateArray());
-            Assert.False(explicitTaskBody.RootElement.TryGetProperty("user_story", out _));
-            Assert.False(explicitTaskBody.RootElement.TryGetProperty("milestone", out _));
-
-            var sprintTask = await client.CallToolAsync(
-                "create_task",
-                new Dictionary<string, object?>
-                {
-                    ["projectId"] = 123,
-                    ["subject"] = "Standalone sprint task",
-                    ["milestoneId"] = 55
-                },
-                cancellationToken: protocolDeadline.Token);
-            Assert.False(sprintTask.IsError == true);
-            var sprintTaskJson = JsonSerializer.Deserialize<JsonElement>(GetText(sprintTask));
-            Assert.Equal(55, sprintTaskJson.GetProperty("milestone").GetInt32());
-            using var sprintTaskBody = JsonDocument.Parse(
-                taiga.Requests.Last(request => request.Method == "POST" && request.PathAndQuery == "/api/v1/tasks").Body);
-            Assert.Equal(55, sprintTaskBody.RootElement.GetProperty("milestone").GetInt32());
-
-            var taskPostCount = taiga.Requests.Count(request => request.Method == "POST" && request.PathAndQuery == "/api/v1/tasks");
-            var invalidTask = await client.CallToolAsync(
-                "create_task",
-                new Dictionary<string, object?>
-                {
-                    ["projectId"] = 123,
-                    ["subject"] = " "
-                },
-                cancellationToken: protocolDeadline.Token);
-            Assert.True(invalidTask.IsError);
-            Assert.Contains("subject must not be blank", GetText(invalidTask));
-            Assert.Equal(taskPostCount, taiga.Requests.Count(request => request.Method == "POST" && request.PathAndQuery == "/api/v1/tasks"));
-
-            taiga.TaskCreateStatusCode = System.Net.HttpStatusCode.BadRequest;
-            var failedTask = await client.CallToolAsync(
-                "create_task",
-                new Dictionary<string, object?>
-                {
-                    ["projectId"] = 123,
-                    ["subject"] = "Server rejected task"
-                },
-                cancellationToken: protocolDeadline.Token);
-            Assert.True(failedTask.IsError);
-            Assert.Contains("400", GetText(failedTask));
-            Assert.Contains("status: rejected", GetText(failedTask));
-            Assert.DoesNotContain("synthetic task secret", GetText(failedTask));
-
-            var legacy = await client.CallToolAsync("list_projects", new Dictionary<string, object?> { ["member"] = "6" }, cancellationToken: protocolDeadline.Token);
-            Assert.False(legacy.IsError == true);
-            Assert.Contains("member=6", taiga.Requests.Last().PathAndQuery);
-
-            taiga.ProjectsStatusCode = System.Net.HttpStatusCode.InternalServerError;
-            var failed = await client.CallToolAsync(
-                "list_projects",
-                new Dictionary<string, object?>(),
-                cancellationToken: protocolDeadline.Token);
-            Assert.True(failed.IsError);
-            Assert.Contains("500", GetText(failed));
-            Assert.Contains("upstream failure", GetText(failed));
+            await scenario(taiga, client, protocolDeadline.Token);
         }
 
         await process.DisposeAsync();
@@ -2396,7 +922,7 @@ public sealed class McpIntegrationTests
         await using var process = StrictMcpProcess.Start(
             "dotnet",
             [serverAssembly],
-            CreateEnvironment(taiga, McpOptions.StdioTransport),
+            McpTestEnvironment.Create(taiga, McpOptions.StdioTransport),
             Path.GetDirectoryName(serverAssembly));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         await using var client = await McpClientFactory.CreateAsync(process.Transport, cancellationToken: timeout.Token);
@@ -2427,13 +953,67 @@ public sealed class McpIntegrationTests
     }
 
     [Fact]
+    public void ChildSettingsRemoveInheritedOverridesWithoutChangingParent()
+    {
+        const string limit = "TAIGA__MAXATTACHMENTBYTES";
+        var parentLimit = Environment.GetEnvironmentVariable(limit);
+        var start = new System.Diagnostics.ProcessStartInfo();
+        start.Environment[limit] = "1";
+        start.Environment["TaIgA__Extra"] = "inherited";
+        start.Environment["mCp__Transport"] = "http";
+        start.Environment["MCP__PORT"] = "invalid";
+        start.Environment["UNRELATED"] = "keep";
+        McpTestEnvironment.Apply(start, new Dictionary<string, string> { ["TAIGA__USERNAME"] = "synthetic" });
+
+        Assert.Equal("keep", start.Environment["UNRELATED"]);
+        Assert.Equal("synthetic", start.Environment["TAIGA__USERNAME"]);
+        Assert.False(start.Environment.ContainsKey(limit));
+        Assert.False(start.Environment.ContainsKey("TaIgA__Extra"));
+        Assert.False(start.Environment.ContainsKey("mCp__Transport"));
+        Assert.False(start.Environment.ContainsKey("MCP__PORT"));
+        Assert.Equal(parentLimit, Environment.GetEnvironmentVariable(limit));
+    }
+
+    [Fact]
+    public async Task ProductionServer_HonorsExplicitChildAttachmentLimit()
+    {
+        await using var taiga = FakeTaigaHttpServer.Start();
+        var settings = McpTestEnvironment.Create(taiga);
+        settings["TAIGA__MAXATTACHMENTBYTES"] = "1";
+        var assembly = Path.Combine(AppContext.BaseDirectory, "TaigaMCP.dll");
+        await using var process = StrictMcpProcess.Start("dotnet", [assembly], settings, Path.GetDirectoryName(assembly));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        await using var client = await McpClientFactory.CreateAsync(process.Transport, cancellationToken: timeout.Token);
+        var source = Path.Combine(Path.GetTempPath(), $"taiga-limit-{Guid.NewGuid():N}.bin");
+        try
+        {
+            await File.WriteAllBytesAsync(source, taiga.AttachmentDownloadResponseBody);
+            var result = await client.CallToolAsync("upload_work_item_attachment", new Dictionary<string, object?>
+            {
+                ["kind"] = "issue",
+                ["id"] = 42,
+                ["projectId"] = 123,
+                ["file"] = source
+            }, cancellationToken: timeout.Token);
+            Assert.True(result.IsError);
+            Assert.Contains("maximum size of 1", GetText(result));
+            Assert.Empty(taiga.Requests);
+        }
+        finally { File.Delete(source); }
+
+        await process.DisposeAsync();
+        await process.ValidationCompleted.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Null(process.ValidationFailure);
+    }
+
+    [Fact]
     public async Task ProductionServer_IssueAttachments_SupportsDownloadAndMutationTools()
     {
         await using var taiga = FakeTaigaHttpServer.Start();
         taiga.AttachmentDetailResponseBody =
             $$"""{"id":901,"project":123,"object_id":42,"name":"issue.bin","size":6,"url":"{{taiga.BaseUrl}}media/901.bin"}""";
         var serverAssembly = Path.Combine(AppContext.BaseDirectory, "TaigaMCP.dll");
-        await using var process = StrictMcpProcess.Start("dotnet", [serverAssembly], CreateEnvironment(taiga), Path.GetDirectoryName(serverAssembly));
+        await using var process = StrictMcpProcess.Start("dotnet", [serverAssembly], McpTestEnvironment.Create(taiga), Path.GetDirectoryName(serverAssembly));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await using var client = await McpClientFactory.CreateAsync(process.Transport, cancellationToken: timeout.Token);
         var tools = await client.ListToolsAsync(cancellationToken: timeout.Token);
@@ -2493,7 +1073,7 @@ public sealed class McpIntegrationTests
     {
         await using var taiga = FakeTaigaHttpServer.Start();
         var serverAssembly = Path.Combine(AppContext.BaseDirectory, "TaigaMCP.dll");
-        await using var process = StrictMcpProcess.Start("dotnet", [serverAssembly], CreateEnvironment(taiga), Path.GetDirectoryName(serverAssembly));
+        await using var process = StrictMcpProcess.Start("dotnet", [serverAssembly], McpTestEnvironment.Create(taiga), Path.GetDirectoryName(serverAssembly));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await using var client = await McpClientFactory.CreateAsync(process.Transport, cancellationToken: timeout.Token);
 
@@ -2545,7 +1125,7 @@ public sealed class McpIntegrationTests
     {
         await using var taiga = FakeTaigaHttpServer.Start();
         var serverAssembly = Path.Combine(AppContext.BaseDirectory, "TaigaMCP.dll");
-        await using var process = StrictMcpProcess.Start("dotnet", [serverAssembly], CreateEnvironment(taiga), Path.GetDirectoryName(serverAssembly));
+        await using var process = StrictMcpProcess.Start("dotnet", [serverAssembly], McpTestEnvironment.Create(taiga), Path.GetDirectoryName(serverAssembly));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await using var client = await McpClientFactory.CreateAsync(process.Transport, cancellationToken: timeout.Token);
 
@@ -2603,7 +1183,7 @@ public sealed class McpIntegrationTests
     {
         await using var taiga = FakeTaigaHttpServer.Start();
         var serverAssembly = Path.Combine(AppContext.BaseDirectory, "TaigaMCP.dll");
-        await using var process = StrictMcpProcess.Start("dotnet", [serverAssembly], CreateEnvironment(taiga), Path.GetDirectoryName(serverAssembly));
+        await using var process = StrictMcpProcess.Start("dotnet", [serverAssembly], McpTestEnvironment.Create(taiga), Path.GetDirectoryName(serverAssembly));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await using var client = await McpClientFactory.CreateAsync(process.Transport, cancellationToken: timeout.Token);
 
@@ -2660,7 +1240,7 @@ public sealed class McpIntegrationTests
     {
         await using var taiga = FakeTaigaHttpServer.Start();
         var serverAssembly = Path.Combine(AppContext.BaseDirectory, "TaigaMCP.dll");
-        await using var process = StrictMcpProcess.Start("dotnet", [serverAssembly], CreateEnvironment(taiga), Path.GetDirectoryName(serverAssembly));
+        await using var process = StrictMcpProcess.Start("dotnet", [serverAssembly], McpTestEnvironment.Create(taiga), Path.GetDirectoryName(serverAssembly));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await using (var client = await McpClientFactory.CreateAsync(process.Transport, cancellationToken: timeout.Token))
         {
@@ -2844,7 +1424,7 @@ public sealed class McpIntegrationTests
     {
         await using var taiga = FakeTaigaHttpServer.Start();
         var serverAssembly = Path.Combine(AppContext.BaseDirectory, "TaigaMCP.dll");
-        await using var process = StrictMcpProcess.Start("dotnet", [serverAssembly], CreateEnvironment(taiga), Path.GetDirectoryName(serverAssembly));
+        await using var process = StrictMcpProcess.Start("dotnet", [serverAssembly], McpTestEnvironment.Create(taiga), Path.GetDirectoryName(serverAssembly));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await using (var client = await McpClientFactory.CreateAsync(process.Transport, cancellationToken: timeout.Token))
         {
@@ -2946,7 +1526,7 @@ public sealed class McpIntegrationTests
             await using (var process = StrictMcpProcess.Start(
                 "cmd.exe",
                 ["/d", "/c", "call contaminated.cmd"],
-                CreateEnvironment(taiga),
+                McpTestEnvironment.Create(taiga),
                 temporaryRoot))
             using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5)))
             {
@@ -2974,24 +1554,6 @@ public sealed class McpIntegrationTests
     public void ProtocolLineValidator_RejectsNonProtocolOutput(string line)
     {
         Assert.ThrowsAny<Exception>(() => McpProtocolLineValidator.ValidateLine(line));
-    }
-
-    private static IReadOnlyDictionary<string, string> CreateEnvironment(
-        FakeTaigaHttpServer taiga,
-        string? transport = null)
-    {
-        var environment = new Dictionary<string, string>
-        {
-            ["TAIGA__BASEURL"] = taiga.BaseUrl,
-            ["TAIGA__USERNAME"] = "integration-user",
-            ["TAIGA__PASSWORD"] = "integration-password",
-            ["DOTNET_NOLOGO"] = "1"
-        };
-
-        if (transport is not null)
-            environment["MCP__TRANSPORT"] = transport;
-
-        return environment;
     }
 
     private static string CreateTemporaryApplicationCopy()

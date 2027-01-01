@@ -35,12 +35,7 @@ public sealed class ProjectTools
     => await ToolErrors.RunAsync(async () =>
     {
         var result = await _projects.ListProjectMembersPageAsync(projectId, page, cancellationToken);
-        return ToolResponseJson.SerializePage(
-            result.Items,
-            result.Page,
-            result.Total,
-            result.NextPage,
-            result.HasMore);
+        return ToolResponseJson.SerializePage(result);
     });
 
     [McpServerTool(Name = "list_points")]
@@ -52,12 +47,7 @@ public sealed class ProjectTools
     => await ToolErrors.RunAsync(async () =>
     {
         var result = await _projects.ListPointsPageAsync(projectId, page, cancellationToken);
-        return ToolResponseJson.SerializePage(
-            result.Items,
-            result.Page,
-            result.Total,
-            result.NextPage,
-            result.HasMore);
+        return ToolResponseJson.SerializePage(result);
     });
 
     [McpServerTool(Name = "list_project_roles")]
@@ -69,12 +59,7 @@ public sealed class ProjectTools
     => await ToolErrors.RunAsync(async () =>
     {
         var result = await _projects.ListProjectRolesPageAsync(projectId, page, cancellationToken);
-        return ToolResponseJson.SerializePage(
-            result.Items,
-            result.Page,
-            result.Total,
-            result.NextPage,
-            result.HasMore);
+        return ToolResponseJson.SerializePage(result);
     });
 
     [McpServerTool(Name = "resolve_project")]

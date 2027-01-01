@@ -1,5 +1,3 @@
-using TaigaMCP.Models;
-
 namespace TaigaMCP.Api;
 
 internal sealed record UserStoryListOptions
@@ -14,10 +12,3 @@ internal sealed record UserStoryListOptions
     public bool IncludeClosed { get; init; }
     public bool IncludeArchived { get; init; }
 }
-
-internal sealed record UserStoryListPage(
-    IReadOnlyList<UserStoryDto> Items,
-    int Page,
-    int? Total,
-    int? NextPage,
-    bool? HasMore);

@@ -15,10 +15,9 @@ public sealed class UserStoryUpdateTests
     public async Task UpdateUserStoryAsync_UsesPresenceAwareAssignmentPayload(string assignmentCase)
     {
         var handler = CreateUpdateHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new UserStoryApi(fixture.Transport);
 
             var story = assignmentCase switch
             {
@@ -53,32 +52,46 @@ public sealed class UserStoryUpdateTests
     }
 
     [Fact]
+    public async Task UpdateUserStoryAsync_UnassignsWithoutChangingSprint()
+    {
+        var handler = CreateUpdateHandler();
+        using var fixture = TaigaTestClient.Create(handler);
+        await new UserStoryApi(fixture.Transport).UpdateUserStoryAsync(102, 7, clearFields: ["assigned_to"]);
+
+        var patch = Assert.Single(handler.Requests, request => request.Method == HttpMethod.Patch);
+        using var body = JsonDocument.Parse(patch.Body);
+        AssertPatchProperties(body.RootElement, ["assigned_to", "version"]);
+        Assert.Equal(JsonValueKind.Null, body.RootElement.GetProperty("assigned_to").ValueKind);
+        Assert.Equal(7, body.RootElement.GetProperty("version").GetInt32());
+    }
+
+    [Fact]
     public async Task UpdateUserStoryAsync_MapsMilestoneAndSupportsExplicitSprintRemoval()
     {
         var setHandler = CreateUpdateHandler();
-        var (setHttp, setAuth) = TaigaTestClient.Create(setHandler);
-        using (setHttp)
+        using (var fixture = TaigaTestClient.Create(setHandler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(setHandler), setAuth));
+            var api = new UserStoryApi(fixture.Transport);
             await api.UpdateUserStoryAsync(102, version: 7, milestoneId: 55);
 
             var setPatch = Assert.Single(setHandler.Requests, request => request.Method == HttpMethod.Patch);
             using var setBody = JsonDocument.Parse(setPatch.Body);
             AssertPatchProperties(setBody.RootElement, ["milestone", "version"]);
             Assert.Equal(55, setBody.RootElement.GetProperty("milestone").GetInt32());
+            Assert.Equal(7, setBody.RootElement.GetProperty("version").GetInt32());
         }
 
         var clearHandler = CreateUpdateHandler();
-        var (clearHttp, clearAuth) = TaigaTestClient.Create(clearHandler);
-        using (clearHttp)
+        using (var fixture = TaigaTestClient.Create(clearHandler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(clearHandler), clearAuth));
+            var api = new UserStoryApi(fixture.Transport);
             await api.UpdateUserStoryAsync(102, version: 7, clearFields: ["milestone"]);
 
             var clearPatch = Assert.Single(clearHandler.Requests, request => request.Method == HttpMethod.Patch);
             using var clearBody = JsonDocument.Parse(clearPatch.Body);
             AssertPatchProperties(clearBody.RootElement, ["milestone", "version"]);
             Assert.Equal(JsonValueKind.Null, clearBody.RootElement.GetProperty("milestone").ValueKind);
+            Assert.Equal(7, clearBody.RootElement.GetProperty("version").GetInt32());
         }
     }
 
@@ -86,15 +99,15 @@ public sealed class UserStoryUpdateTests
     public async Task UpdateUserStoryAsync_SendsExplicitEmptyDescriptionAndTags()
     {
         var handler = CreateUpdateHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new UserStoryApi(fixture.Transport);
             await api.UpdateUserStoryAsync(102, version: 7, description: "", tags: []);
 
             var patch = Assert.Single(handler.Requests, request => request.Method == HttpMethod.Patch);
             using var body = JsonDocument.Parse(patch.Body);
             AssertPatchProperties(body.RootElement, ["description", "tags", "version"]);
+            Assert.Equal(7, body.RootElement.GetProperty("version").GetInt32());
             Assert.Equal(string.Empty, body.RootElement.GetProperty("description").GetString());
             Assert.Empty(body.RootElement.GetProperty("tags").EnumerateArray());
         }
@@ -104,16 +117,34 @@ public sealed class UserStoryUpdateTests
     public async Task UpdateUserStoryAsync_AllowsCommentOnlyUpdateWithoutOtherFields()
     {
         var handler = CreateUpdateHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new UserStoryApi(fixture.Transport);
             await api.UpdateUserStoryAsync(102, version: 7, comment: "Returned to backlog.");
 
             var patch = Assert.Single(handler.Requests, request => request.Method == HttpMethod.Patch);
             using var body = JsonDocument.Parse(patch.Body);
             AssertPatchProperties(body.RootElement, ["comment", "version"]);
             Assert.Equal("Returned to backlog.", body.RootElement.GetProperty("comment").GetString());
+            Assert.Equal(7, body.RootElement.GetProperty("version").GetInt32());
+        }
+    }
+
+    [Fact]
+    public async Task UpdateUserStoryAsync_DuplicateClearsRemainExplicitAtVersionZero()
+    {
+        var handler = CreateUpdateHandler();
+        using (var fixture = TaigaTestClient.Create(handler))
+        {
+            var api = new UserStoryApi(fixture.Transport);
+            await api.UpdateUserStoryAsync(102, 0, description: "", tags: [],
+                clearFields: ["assigned_to", "assigned_to", "milestone", "milestone"]);
+
+            var patch = Assert.Single(handler.Requests, request => request.Method == HttpMethod.Patch);
+            using var body = JsonDocument.Parse(patch.Body);
+            var expected = JsonSerializer.Deserialize<JsonElement>(
+                """{"version":0,"description":"","tags":[],"assigned_to":null,"milestone":null}""");
+            Assert.True(JsonElement.DeepEquals(expected, body.RootElement));
         }
     }
 
@@ -125,15 +156,18 @@ public sealed class UserStoryUpdateTests
     [InlineData("milestone")]
     [InlineData("subject")]
     [InlineData("no-change")]
+    [InlineData("wrong-case")]
+    [InlineData("milestone-conflict")]
+    [InlineData("milestone-case")]
+    [InlineData("blank-comment")]
     [InlineData("unsupported-clear")]
     [InlineData("conflicting-clear")]
     public async Task UpdateUserStoryAsync_RejectsInvalidInputsBeforeHttp(string scenario)
     {
         var handler = new FakeHttpMessageHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new UserStoryApi(fixture.Transport);
 
             await Assert.ThrowsAsync<ArgumentException>(() => scenario switch
             {
@@ -144,12 +178,16 @@ public sealed class UserStoryUpdateTests
                 "milestone" => api.UpdateUserStoryAsync(102, version: 7, milestoneId: 0),
                 "subject" => api.UpdateUserStoryAsync(102, version: 7, subject: "  "),
                 "no-change" => api.UpdateUserStoryAsync(102, version: 7),
+                "wrong-case" => api.UpdateUserStoryAsync(102, 0, clearFields: ["Assigned_To"]),
+                "milestone-conflict" => api.UpdateUserStoryAsync(102, 0, milestoneId: 1, clearFields: ["milestone"]),
+                "milestone-case" => api.UpdateUserStoryAsync(102, 0, clearFields: ["Milestone"]),
+                "blank-comment" => api.UpdateUserStoryAsync(102, 0, comment: "  "),
                 "unsupported-clear" => api.UpdateUserStoryAsync(102, version: 7, clearFields: ["description"]),
                 "conflicting-clear" => api.UpdateUserStoryAsync(102, version: 7, assigned_to: 42, clearFields: ["assigned_to"]),
                 _ => throw new InvalidOperationException()
             });
 
-            Assert.DoesNotContain(handler.Requests, request => request.Method == HttpMethod.Patch);
+            Assert.Empty(handler.Requests);
         }
     }
 
@@ -164,10 +202,9 @@ public sealed class UserStoryUpdateTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Patch, "/api/v1/userstories/102", errorBody, statusCode);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new UserStoryApi(fixture.Transport);
 
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
                 api.UpdateUserStoryAsync(102, version: 7, status: 1));
@@ -190,10 +227,9 @@ public sealed class UserStoryUpdateTests
                 """
                 {"id":102,"ref":18,"project":12,"subject":"Server accepted non-overlapping edit","status":7,"status_extra_info":{"name":"Ready"},"assigned_to":42,"tags":[],"milestone":55,"version":8}
                 """);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new UserStoryApi(fixture.Transport);
 
             var story = await api.UpdateUserStoryAsync(102, version: 7, status: 7);
 
@@ -219,10 +255,9 @@ public sealed class UserStoryUpdateTests
                 "/api/v1/userstories/102",
                 "{\"detail\":\"secret synthetic-token\"}",
                 statusCode);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new UserStoryApi(fixture.Transport);
 
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
                 api.UpdateUserStoryAsync(102, version: 7, status: 1));
@@ -258,10 +293,9 @@ public sealed class UserStoryUpdateTests
                 HttpMethod.Get,
                 "/api/v1/userstories/102",
                 _ => JsonResponse(readBack));
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new UserStoryApi(fixture.Transport);
 
             var before = await api.GetUserStoryAsync(102);
             var updated = await api.UpdateUserStoryAsync(102, before.Version, status: 7, assigned_to: 42);
@@ -285,10 +319,9 @@ public sealed class UserStoryUpdateTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddTextRoute(HttpMethod.Patch, "/api/v1/userstories/102", "not json");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new UserStoryApi(fixture.Transport);
 
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
                 api.UpdateUserStoryAsync(102, version: 7, status: 1));
@@ -306,11 +339,10 @@ public sealed class UserStoryUpdateTests
                 HttpMethod.Patch,
                 "/api/v1/userstories/102",
                 """{"id":102,"version":8,"points":{"bad":23}}""");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth))
+                new UserStoryApi(fixture.Transport)
                     .UpdateUserStoryAsync(102, version: 7, status: 1));
 
             Assert.Contains("may already have applied", exception.Message);

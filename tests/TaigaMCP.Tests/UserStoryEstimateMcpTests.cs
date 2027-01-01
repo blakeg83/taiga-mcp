@@ -20,7 +20,7 @@ public sealed class UserStoryEstimateMcpTests
         await using var process = StrictMcpProcess.Start(
             "dotnet",
             [assembly],
-            CreateEnvironment(taiga),
+            McpTestEnvironment.Create(taiga),
             Path.GetDirectoryName(assembly));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await using var client = await McpClientFactory.CreateAsync(process.Transport, cancellationToken: timeout.Token);
@@ -203,15 +203,6 @@ public sealed class UserStoryEstimateMcpTests
         await process.ValidationCompleted.WaitAsync(TimeSpan.FromSeconds(2));
         Assert.Null(process.ValidationFailure);
     }
-
-    private static IReadOnlyDictionary<string, string> CreateEnvironment(FakeTaigaHttpServer taiga)
-        => new Dictionary<string, string>
-        {
-            ["TAIGA__BASEURL"] = taiga.BaseUrl,
-            ["TAIGA__USERNAME"] = "integration-user",
-            ["TAIGA__PASSWORD"] = "integration-password",
-            ["DOTNET_NOLOGO"] = "1"
-        };
 
     private static string GetText(CallToolResult result)
         => Assert.Single(result.Content.OfType<TextContentBlock>()).Text;

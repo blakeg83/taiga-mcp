@@ -23,10 +23,10 @@ public sealed class WorkItemAttachmentUploadTests
         var file = Path.Combine(Path.GetTempPath(), $"taiga-upload-{Guid.NewGuid():N}.txt");
         var payload = new byte[] { 0, 1, 127, 128, 254, 255, 13, 10 };
         await File.WriteAllBytesAsync(file, payload);
-        var (http, auth) = TaigaTestClient.Create(handler);
+        using var fixture = TaigaTestClient.Create(handler);
         try
         {
-            var attachment = await NewApi(handler, auth).UploadAsync(kind, 42, 123, file, "A description");
+            var attachment = await new WorkItemAttachmentApi(fixture.Transport).UploadAsync(kind, 42, 123, file, "A description");
 
             Assert.Equal(901, attachment.Id);
             var request = Assert.Single(handler.Requests, item => item.Uri.AbsolutePath == path);
@@ -44,7 +44,6 @@ public sealed class WorkItemAttachmentUploadTests
         }
         finally
         {
-            http.Dispose();
             File.Delete(file);
         }
     }
@@ -59,11 +58,11 @@ public sealed class WorkItemAttachmentUploadTests
                 "{\"id\":901,\"project\":999,\"object_id\":42}");
         var file = Path.Combine(Path.GetTempPath(), $"taiga-upload-{Guid.NewGuid():N}.bin");
         await File.WriteAllBytesAsync(file, [0, 1, 255]);
-        var (http, auth) = TaigaTestClient.Create(handler);
+        using var fixture = TaigaTestClient.Create(handler);
         try
         {
             var error = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).UploadAsync("task", 42, 123, file));
+                new WorkItemAttachmentApi(fixture.Transport).UploadAsync("task", 42, 123, file));
 
             Assert.Contains("unexpected project or work item", error.Message);
             Assert.Contains("may already have applied", error.Message);
@@ -73,7 +72,6 @@ public sealed class WorkItemAttachmentUploadTests
         }
         finally
         {
-            http.Dispose();
             File.Delete(file);
         }
     }
@@ -85,11 +83,11 @@ public sealed class WorkItemAttachmentUploadTests
             .AddJsonRoute(HttpMethod.Post, "/api/v1/tasks/attachments", "{}");
         var file = Path.Combine(Path.GetTempPath(), $"taiga-upload-{Guid.NewGuid():N}.txt");
         await File.WriteAllTextAsync(file, "malformed attachment");
-        var (http, auth) = TaigaTestClient.Create(handler);
+        using var fixture = TaigaTestClient.Create(handler);
         try
         {
             var error = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).UploadAsync("task", 42, 123, file));
+                new WorkItemAttachmentApi(fixture.Transport).UploadAsync("task", 42, 123, file));
 
             Assert.Contains("invalid work-item attachment id data", error.Message);
             Assert.Contains("may already have applied", error.Message);
@@ -97,7 +95,6 @@ public sealed class WorkItemAttachmentUploadTests
         }
         finally
         {
-            http.Dispose();
             File.Delete(file);
         }
     }
@@ -108,21 +105,20 @@ public sealed class WorkItemAttachmentUploadTests
         var handler = new FakeHttpMessageHandler();
         var file = Path.Combine(Path.GetTempPath(), $"taiga-upload-{Guid.NewGuid():N}.txt");
         await File.WriteAllTextAsync(file, "bytes");
-        var (http, auth) = TaigaTestClient.Create(handler);
+        using var fixture = TaigaTestClient.Create(handler);
         try
         {
             await Assert.ThrowsAsync<ArgumentException>(() =>
-                NewApi(handler, auth).UploadAsync("wiki", 42, 123, file));
+                new WorkItemAttachmentApi(fixture.Transport).UploadAsync("wiki", 42, 123, file));
             await Assert.ThrowsAsync<ArgumentException>(() =>
-                NewApi(handler, auth).UploadAsync("task", 0, 123, file));
+                new WorkItemAttachmentApi(fixture.Transport).UploadAsync("task", 0, 123, file));
             await Assert.ThrowsAsync<ArgumentException>(() =>
-                NewApi(handler, auth).UploadAsync("task", 42, 123, Path.Combine(Path.GetTempPath(), "missing-upload-file")));
+                new WorkItemAttachmentApi(fixture.Transport).UploadAsync("task", 42, 123, Path.Combine(Path.GetTempPath(), "missing-upload-file")));
 
             Assert.Empty(handler.Requests);
         }
         finally
         {
-            http.Dispose();
             File.Delete(file);
         }
     }
@@ -133,19 +129,18 @@ public sealed class WorkItemAttachmentUploadTests
         var handler = new FakeHttpMessageHandler();
         var file = Path.Combine(Path.GetTempPath(), $"taiga-upload-locked-{Guid.NewGuid():N}.txt");
         await File.WriteAllTextAsync(file, "locked");
-        var (http, auth) = TaigaTestClient.Create(handler);
+        using var fixture = TaigaTestClient.Create(handler);
         try
         {
             using var locked = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None);
             var error = await Assert.ThrowsAsync<ArgumentException>(() =>
-                NewApi(handler, auth).UploadAsync("task", 42, 123, file));
+                new WorkItemAttachmentApi(fixture.Transport).UploadAsync("task", 42, 123, file));
 
             Assert.Contains("not readable", error.Message);
             Assert.Empty(handler.Requests);
         }
         finally
         {
-            http.Dispose();
             File.Delete(file);
         }
     }
@@ -164,10 +159,10 @@ public sealed class WorkItemAttachmentUploadTests
                     : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(AttachmentUploadFixtures.Response) });
         var file = Path.Combine(Path.GetTempPath(), $"taiga-upload-{Guid.NewGuid():N}.txt");
         await File.WriteAllTextAsync(file, "replayable bytes");
-        var (http, auth) = TaigaTestClient.Create(handler);
+        using var fixture = TaigaTestClient.Create(handler);
         try
         {
-            var attachment = await NewApi(handler, auth).UploadAsync("task", 42, 123, file);
+            var attachment = await new WorkItemAttachmentApi(fixture.Transport).UploadAsync("task", 42, 123, file);
 
             Assert.Equal(901, attachment.Id);
             Assert.Equal(2, uploadCount);
@@ -184,7 +179,6 @@ public sealed class WorkItemAttachmentUploadTests
         }
         finally
         {
-            http.Dispose();
             File.Delete(file);
         }
     }
@@ -198,11 +192,11 @@ public sealed class WorkItemAttachmentUploadTests
         var boundary = Path.Combine(Path.GetTempPath(), $"taiga-upload-boundary-{Guid.NewGuid():N}.bin");
         await File.WriteAllBytesAsync(empty, []);
         await File.WriteAllBytesAsync(boundary, [1, 2, 3, 4]);
-        var (http, auth) = TaigaTestClient.Create(handler);
+        using var fixture = TaigaTestClient.Create(handler);
         try
         {
             var api = new WorkItemAttachmentApi(
-                new TaigaTransport(new TestHttpClientFactory(handler), auth),
+                fixture.Transport,
                 Options.Create(new TaigaOptions { MaxAttachmentBytes = 4 }));
 
             await api.UploadAsync("task", 42, 123, empty);
@@ -216,7 +210,6 @@ public sealed class WorkItemAttachmentUploadTests
         }
         finally
         {
-            http.Dispose();
             File.Delete(empty);
             File.Delete(boundary);
         }
@@ -229,18 +222,17 @@ public sealed class WorkItemAttachmentUploadTests
             .AddExceptionRoute(HttpMethod.Post, "/api/v1/tasks/attachments", new HttpRequestException("synthetic connection drop"));
         var file = Path.Combine(Path.GetTempPath(), $"taiga-upload-{Guid.NewGuid():N}.txt");
         await File.WriteAllTextAsync(file, "ambiguous");
-        var (http, auth) = TaigaTestClient.Create(handler);
+        using var fixture = TaigaTestClient.Create(handler);
         try
         {
             var error = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).UploadAsync("task", 42, 123, file));
+                new WorkItemAttachmentApi(fixture.Transport).UploadAsync("task", 42, 123, file));
 
             Assert.Contains("may already have applied", error.Message, StringComparison.OrdinalIgnoreCase);
             Assert.Single(handler.Requests, item => item.Uri.AbsolutePath == "/api/v1/tasks/attachments");
         }
         finally
         {
-            http.Dispose();
             File.Delete(file);
         }
     }
@@ -252,18 +244,17 @@ public sealed class WorkItemAttachmentUploadTests
             .AddTextRoute(HttpMethod.Post, "/api/v1/tasks/attachments", "{not-json");
         var file = Path.Combine(Path.GetTempPath(), $"taiga-upload-{Guid.NewGuid():N}.txt");
         await File.WriteAllTextAsync(file, "malformed response");
-        var (http, auth) = TaigaTestClient.Create(handler);
+        using var fixture = TaigaTestClient.Create(handler);
         try
         {
             var error = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).UploadAsync("task", 42, 123, file));
+                new WorkItemAttachmentApi(fixture.Transport).UploadAsync("task", 42, 123, file));
 
             Assert.Contains("may already have applied", error.Message, StringComparison.OrdinalIgnoreCase);
             Assert.Single(handler.Requests, item => item.Uri.AbsolutePath == "/api/v1/tasks/attachments");
         }
         finally
         {
-            http.Dispose();
             File.Delete(file);
         }
     }
@@ -281,11 +272,11 @@ public sealed class WorkItemAttachmentUploadTests
                 statusCode);
         var file = Path.Combine(Path.GetTempPath(), $"taiga-upload-{Guid.NewGuid():N}.txt");
         await File.WriteAllTextAsync(file, "error");
-        var (http, auth) = TaigaTestClient.Create(handler);
+        using var fixture = TaigaTestClient.Create(handler);
         try
         {
             var error = await Assert.ThrowsAsync<McpException>(() =>
-                new WorkItemAttachmentTools(NewApi(handler, auth))
+                new WorkItemAttachmentTools(new WorkItemAttachmentApi(fixture.Transport))
                     .UploadWorkItemAttachment("task", 42, 123, file));
 
             Assert.Contains(((int)statusCode).ToString(), error.Message);
@@ -294,7 +285,6 @@ public sealed class WorkItemAttachmentUploadTests
         }
         finally
         {
-            http.Dispose();
             File.Delete(file);
         }
     }
@@ -315,7 +305,7 @@ public sealed class WorkItemAttachmentUploadTests
         using var cancellation = new CancellationTokenSource();
         try
         {
-            var api = NewApi(handler, auth);
+            var api = CreateCancellationApi(handler, auth);
             var upload = api.UploadAsync("task", 42, 123, file, cancellationToken: cancellation.Token);
             await handler.UploadStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
             cancellation.Cancel();
@@ -340,10 +330,7 @@ public sealed class WorkItemAttachmentUploadTests
         finally { File.Delete(file); }
     }
 
-    private static WorkItemAttachmentApi NewApi(FakeHttpMessageHandler handler, AuthClient auth)
-        => new(new TaigaTransport(new TestHttpClientFactory(handler), auth));
-
-    private static WorkItemAttachmentApi NewApi(CancellationUploadHandler handler, AuthClient auth)
+    private static WorkItemAttachmentApi CreateCancellationApi(CancellationUploadHandler handler, AuthClient auth)
         => new(new TaigaTransport(new TestHttpClientFactory(handler), auth));
 
     private static bool ContainsBytes(IReadOnlyList<byte> body, IReadOnlyList<byte> expected)
@@ -365,7 +352,6 @@ public sealed class WorkItemAttachmentUploadTests
 
         return false;
     }
-
 }
 
 internal sealed class CancellationUploadHandler : HttpMessageHandler

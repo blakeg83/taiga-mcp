@@ -13,10 +13,9 @@ public sealed class TaskDetailTests
     public async Task GetTaskAsync_MapsStandaloneDetailWithoutExtraReads()
     {
         var handler = TaskRoutes(TaskDetailFixtures.Standalone, 203);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var task = await NewApi(handler, auth).GetTaskAsync(203);
+            var task = await NewApi(fixture.Transport).GetTaskAsync(203);
 
             Assert.Equal(203, task.Id);
             Assert.Equal(17, task.Ref);
@@ -46,10 +45,9 @@ public sealed class TaskDetailTests
     public async Task GetTaskAsync_MapsStoryParentSprintAndDetailWorkflowFields()
     {
         var handler = TaskRoutes(TaskDetailFixtures.StoryLinked, 204);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var task = await NewApi(handler, auth).GetTaskAsync(204);
+            var task = await NewApi(fixture.Transport).GetTaskAsync(204);
 
             Assert.Equal(204, task.Id);
             Assert.Equal(44, task.StatusId);
@@ -73,10 +71,9 @@ public sealed class TaskDetailTests
     public async Task GetTaskAsync_RejectsMissingOrInvalidRequiredDetailFields(string payload)
     {
         var handler = TaskRoutes(payload, 203);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var exception = await Assert.ThrowsAsync<TaigaRequestException>(() => NewApi(handler, auth).GetTaskAsync(203));
+            var exception = await Assert.ThrowsAsync<TaigaRequestException>(() => NewApi(fixture.Transport).GetTaskAsync(203));
 
             Assert.Contains("task", exception.Message);
             Assert.DoesNotContain("future_field", exception.Message);
@@ -87,10 +84,9 @@ public sealed class TaskDetailTests
     public async Task GetTaskAsync_RejectsNonpositiveIdBeforeHttp()
     {
         var handler = new FakeHttpMessageHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            await Assert.ThrowsAsync<ArgumentException>(() => NewApi(handler, auth).GetTaskAsync(0));
+            await Assert.ThrowsAsync<ArgumentException>(() => NewApi(fixture.Transport).GetTaskAsync(0));
 
             Assert.Empty(handler.Requests);
         }
@@ -102,10 +98,9 @@ public sealed class TaskDetailTests
         var handler = TaskRoutes(
             """{"id":203,"ref":17,"project":12,"status":99,"version":1,"status_extra_info":null}""",
             203);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var task = await NewApi(handler, auth).GetTaskAsync(203);
+            var task = await NewApi(fixture.Transport).GetTaskAsync(203);
 
             Assert.Equal(99, task.StatusId);
             Assert.Null(task.Status);
@@ -117,10 +112,9 @@ public sealed class TaskDetailTests
     public async Task GetTaskAsync_RejectsMalformedDetailObject()
     {
         var handler = TaskRoutes("[]", 203);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var exception = await Assert.ThrowsAsync<TaigaRequestException>(() => NewApi(handler, auth).GetTaskAsync(203));
+            var exception = await Assert.ThrowsAsync<TaigaRequestException>(() => NewApi(fixture.Transport).GetTaskAsync(203));
 
             Assert.Contains("invalid task detail", exception.Message);
         }
@@ -137,10 +131,9 @@ public sealed class TaskDetailTests
                 "/api/v1/tasks/203",
                 "{\"detail\":\"secret task credentials\"}",
                 statusCode);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var tools = new TaskTools(NewApi(handler, auth));
+            var tools = new TaskTools(NewApi(fixture.Transport));
 
             var exception = await Assert.ThrowsAsync<McpException>(() => tools.GetTask(203));
 
@@ -159,10 +152,9 @@ public sealed class TaskDetailTests
                 HttpMethod.Get,
                 "/api/v1/tasks/203",
                 new HttpRequestException("secret connection details"));
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var tools = new TaskTools(NewApi(handler, auth));
+            var tools = new TaskTools(NewApi(fixture.Transport));
 
             var exception = await Assert.ThrowsAsync<McpException>(() => tools.GetTask(203));
 
@@ -171,11 +163,8 @@ public sealed class TaskDetailTests
         }
     }
 
-    private static TaskApi NewApi(FakeHttpMessageHandler handler, AuthClient auth)
-    {
-        var transport = new TaigaTransport(new TestHttpClientFactory(handler), auth);
-        return new TaskApi(transport, new UserStoryApi(transport));
-    }
+    private static TaskApi NewApi(TaigaTransport transport)
+        => new TaskApi(transport, new UserStoryApi(transport));
 
     private static FakeHttpMessageHandler TaskRoutes(string task, int taskId)
         => new FakeHttpMessageHandler()

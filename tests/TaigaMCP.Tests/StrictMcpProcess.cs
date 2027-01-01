@@ -64,10 +64,7 @@ public sealed class StrictMcpProcess : IAsyncDisposable
             startInfo.ArgumentList.Add(argument);
         }
 
-        foreach (var pair in environment)
-        {
-            startInfo.Environment[pair.Key] = pair.Value;
-        }
+        McpTestEnvironment.Apply(startInfo, environment);
 
         var process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
         if (!process.Start())

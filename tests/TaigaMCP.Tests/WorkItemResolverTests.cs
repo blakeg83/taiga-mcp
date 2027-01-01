@@ -99,10 +99,9 @@ public sealed class WorkItemResolverContractTests
                 HttpMethod.Get,
                 $"/api/v1/{expectedRoute}/by_ref",
                 responseBody);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var resolved = await CreateApi(handler, auth).ResolveAsync(12, kind, 42);
+            var resolved = await new WorkItemResolverApi(fixture.Transport).ResolveAsync(12, kind, 42);
 
             Assert.Equal(expectedId, resolved.Id);
             Assert.Equal(expectedSubject, resolved.Subject);
@@ -121,10 +120,9 @@ public sealed class WorkItemResolverContractTests
                 HttpMethod.Get,
                 "/api/v1/tasks/by_ref",
                 "{\"id\":405,\"ref\":42,\"project\":12}");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var resolved = await CreateApi(handler, auth).ResolveAsync(12, WorkItemKind.task, 42);
+            var resolved = await new WorkItemResolverApi(fixture.Transport).ResolveAsync(12, WorkItemKind.task, 42);
 
             Assert.Null(resolved.Subject);
             Assert.Null(resolved.Version);
@@ -137,11 +135,10 @@ public sealed class WorkItemResolverContractTests
     public async Task ResolveAsync_RejectsInvalidIdsBeforeHttp(int projectId, int reference)
     {
         var handler = new FakeHttpMessageHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             await Assert.ThrowsAsync<ArgumentException>(() =>
-                CreateApi(handler, auth).ResolveAsync(projectId, WorkItemKind.task, reference));
+                new WorkItemResolverApi(fixture.Transport).ResolveAsync(projectId, WorkItemKind.task, reference));
             Assert.Empty(handler.Requests);
         }
     }
@@ -150,11 +147,10 @@ public sealed class WorkItemResolverContractTests
     public async Task ResolveAsync_RejectsUndefinedKindBeforeHttp()
     {
         var handler = new FakeHttpMessageHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             await Assert.ThrowsAsync<ArgumentException>(() =>
-                CreateApi(handler, auth).ResolveAsync(12, (WorkItemKind)99, 42));
+                new WorkItemResolverApi(fixture.Transport).ResolveAsync(12, (WorkItemKind)99, 42));
             Assert.Empty(handler.Requests);
         }
     }
@@ -166,11 +162,10 @@ public sealed class WorkItemResolverContractTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, "/api/v1/issues/by_ref", responseBody);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                CreateApi(handler, auth).ResolveAsync(12, WorkItemKind.issue, 42));
+                new WorkItemResolverApi(fixture.Transport).ResolveAsync(12, WorkItemKind.issue, 42));
 
             Assert.Contains(expectedMessage, exception.Message, StringComparison.Ordinal);
             Assert.Single(handler.Requests, item => item.Method == HttpMethod.Get);
@@ -185,11 +180,10 @@ public sealed class WorkItemResolverContractTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, "/api/v1/issues/by_ref", responseBody);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                CreateApi(handler, auth).ResolveAsync(12, WorkItemKind.issue, 42));
+                new WorkItemResolverApi(fixture.Transport).ResolveAsync(12, WorkItemKind.issue, 42));
         }
     }
 
@@ -202,11 +196,10 @@ public sealed class WorkItemResolverContractTests
                 "/api/v1/issues/by_ref",
                 "{\"detail\":\"private lookup failure\"}",
                 HttpStatusCode.NotFound);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                CreateApi(handler, auth).ResolveAsync(12, WorkItemKind.issue, 42));
+                new WorkItemResolverApi(fixture.Transport).ResolveAsync(12, WorkItemKind.issue, 42));
 
             Assert.Equal(HttpStatusCode.NotFound, exception.StatusCode);
             Assert.Contains("resource not found", exception.Message);
@@ -236,10 +229,9 @@ public sealed class WorkItemResolverContractTests
                             Encoding.UTF8,
                             "application/json")
                     });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = CreateApi(handler, auth);
+            var api = new WorkItemResolverApi(fixture.Transport);
             var first = await api.ResolveAsync(12, WorkItemKind.task, 42);
             var second = await api.ResolveAsync(99, WorkItemKind.task, 42);
 
@@ -262,11 +254,10 @@ public sealed class WorkItemResolverContractTests
                 "/api/v1/epics/by_ref",
                 "{\"detail\":\"private resolver permission secret\"}",
                 HttpStatusCode.Forbidden);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                CreateApi(handler, auth).ResolveAsync(12, WorkItemKind.epic, 42));
+                new WorkItemResolverApi(fixture.Transport).ResolveAsync(12, WorkItemKind.epic, 42));
 
             Assert.Equal(HttpStatusCode.Forbidden, exception.StatusCode);
             Assert.Contains("permission denied", exception.Message);
@@ -295,10 +286,9 @@ public sealed class WorkItemResolverContractTests
                 HttpMethod.Post,
                 "/api/v1/auth/refresh",
                 "{\"auth_token\":\"refreshed-token\",\"refresh\":\"next-refresh\"}");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var resolved = await CreateApi(handler, auth).ResolveAsync(12, WorkItemKind.issue, 42);
+            var resolved = await new WorkItemResolverApi(fixture.Transport).ResolveAsync(12, WorkItemKind.issue, 42);
 
             Assert.Equal(203, resolved.Id);
             var requests = handler.Requests
@@ -315,14 +305,13 @@ public sealed class WorkItemResolverContractTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, "/api/v1/tasks/by_ref", WorkItemResolverFixtures.Task);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         using (var cancellation = new CancellationTokenSource())
         {
             cancellation.Cancel();
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-                CreateApi(handler, auth).ResolveAsync(12, WorkItemKind.task, 42, cancellation.Token));
+                new WorkItemResolverApi(fixture.Transport).ResolveAsync(12, WorkItemKind.task, 42, cancellation.Token));
 
             Assert.Empty(handler.Requests);
         }
@@ -337,19 +326,15 @@ public sealed class WorkItemResolverContractTests
                 HttpMethod.Get,
                 "/api/v1/epics/by_ref",
                 _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var resolved = await CreateApi(handler, auth).ResolveAsync(12, WorkItemKind.epic, 42);
+            var resolved = await new WorkItemResolverApi(fixture.Transport).ResolveAsync(12, WorkItemKind.epic, 42);
 
             Assert.True(content.Disposed);
             Assert.Equal(506, resolved.Id);
             Assert.Equal("Saved-search delivery", resolved.Subject);
         }
     }
-
-    private static WorkItemResolverApi CreateApi(FakeHttpMessageHandler handler, AuthClient auth)
-        => new(new TaigaTransport(new TestHttpClientFactory(handler), auth));
 
     private sealed class TrackingContent(string body) : StringContent(body, Encoding.UTF8, "application/json")
     {

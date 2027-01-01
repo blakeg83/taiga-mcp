@@ -18,22 +18,26 @@ public sealed class AttachmentDownloadContractTests
             Options.Create(OptionsWithBaseUrl()));
 
         Assert.Equal(new Uri("https://fake.taiga.test/media/901.bin"), plan.SourceUri);
-        Assert.True(plan.RequiresAuthentication);
+        Assert.Equal(new Uri(TaigaTestClient.BaseUrl), plan.AuthenticationOrigin);
         Assert.Equal(Path.GetFullPath(destination), plan.DestinationPath);
         Assert.Equal(10 * 1024 * 1024, plan.MaximumBytes);
         Assert.Null(plan.ExpectedBytes);
     }
 
-    [Fact]
-    public void CreatePlan_DoesNotAuthenticateExternalSignedUrl()
+    [Theory]
+    [InlineData("https://files.example")]
+    [InlineData("http://fake.taiga.test")]
+    [InlineData("https://fake.taiga.test:8443")]
+    public void CreatePlan_DoesNotAuthenticateExternalSignedUrl(string origin)
     {
         var destination = Path.Combine(Path.GetTempPath(), $"taiga-download-{Guid.NewGuid():N}.bin");
         var plan = AttachmentDownloadContract.CreatePlan(
-            new WorkItemAttachmentDto { Url = "https://files.example/901?signature=synthetic" },
+            new WorkItemAttachmentDto { Url = $"{origin}/901?signature=synthetic%2Btoken" },
             destination,
             Options.Create(OptionsWithBaseUrl()));
 
-        Assert.False(plan.RequiresAuthentication);
+        Assert.Null(plan.AuthenticationOrigin);
+        Assert.Equal("?signature=synthetic%2Btoken", plan.SourceUri.Query);
     }
 
     [Theory]
@@ -62,7 +66,7 @@ public sealed class AttachmentDownloadContractTests
             Options.Create(OptionsWithBaseUrl()));
 
         Assert.Equal("?token=synthetic", plan.SourceUri.Query);
-        Assert.False(plan.RequiresAuthentication);
+        Assert.Null(plan.AuthenticationOrigin);
     }
 
     [Fact]

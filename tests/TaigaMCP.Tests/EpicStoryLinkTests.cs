@@ -16,6 +16,10 @@ internal static class EpicStoryLinkFixtures
         {"non_field_errors":["The fields epic, user_story must make a unique set."]}
         """;
 
+    public const string DjangoDuplicate = """
+        {"__all__":["Related user story with this User story and Epic already exists."]}
+        """;
+
     public const string MissingLink = """
         {"detail":"Not found."}
         """;
@@ -73,10 +77,9 @@ public sealed class EpicStoryLinkApiTests
                 "/api/v1/epics/301/related_userstories",
                 EpicStoryLinkFixtures.Success,
                 HttpStatusCode.Created);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var link = await NewApi(handler, auth).LinkUserStoryToEpicAsync(301, 102, order: 9001);
+            var link = await new EpicApi(fixture.Transport).LinkUserStoryToEpicAsync(301, 102, order: 9001);
 
             Assert.Equal(301, link.EpicId);
             Assert.Equal(102, link.UserStoryId);
@@ -104,11 +107,11 @@ public sealed class EpicStoryLinkApiTests
                 HttpMethod.Get,
                 "/api/v1/epics/301/related_userstories/102",
                 "{\"epic\":301,\"user_story\":102,\"order\":1234}");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var link = await NewApi(handler, auth).LinkUserStoryToEpicAsync(301, 102, order: 9001);
+            var link = await new EpicApi(fixture.Transport).LinkUserStoryToEpicAsync(301, 102, order: 9001);
 
+            AssertRequests(handler, 2);
             Assert.Equal(1234, link.Order);
             Assert.False(link.Created);
             Assert.Single(handler.Requests, request => request.Method == HttpMethod.Get &&
@@ -127,10 +130,9 @@ public sealed class EpicStoryLinkApiTests
                 "/api/v1/epics/301/related_userstories",
                 EpicStoryLinkFixtures.Success,
                 HttpStatusCode.Created);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            await NewApi(handler, auth).LinkUserStoryToEpicAsync(301, 102);
+            await new EpicApi(fixture.Transport).LinkUserStoryToEpicAsync(301, 102);
 
             using var body = JsonDocument.Parse(Assert.Single(
                 handler.Requests,
@@ -140,11 +142,74 @@ public sealed class EpicStoryLinkApiTests
         }
     }
 
-    [Fact]
-    public async Task LinkUserStoryToEpicAsync_RecognizedConcurrentDuplicateReadsBackConfirmedLink()
+    private static readonly string[] LinkRequests =
+    [
+        "POST /api/v1/auth",
+        "GET /api/v1/epics/301/related_userstories/102",
+        "GET /api/v1/epics/301",
+        "GET /api/v1/userstories/102",
+        "POST /api/v1/epics/301/related_userstories",
+        "GET /api/v1/epics/301/related_userstories/102"
+    ];
+
+    private static void AssertRequests(FakeHttpMessageHandler handler, int count)
+        => Assert.Equal(LinkRequests.Take(count), handler.Requests.Select(r => $"{r.Method} {r.Uri.PathAndQuery}"));
+
+    [Theory]
+    [InlineData(999, 102, false)]
+    [InlineData(301, 103, false)]
+    [InlineData(999, 102, true)]
+    [InlineData(301, 103, true)]
+    public async Task RejectMismatchedRelationshipRead(int epicId, int storyId, bool afterDuplicate)
+    {
+        var body = JsonSerializer.Serialize(new { epic = epicId, user_story = storyId, order = 1, extra = "secret" });
+        var handler = afterDuplicate
+            ? LinkPostErrorRoutes(EpicStoryLinkFixtures.Duplicate, body)
+            : new FakeHttpMessageHandler().AddJsonRoute(HttpMethod.Get, "/api/v1/epics/301/related_userstories/102", body);
+        using (var fixture = TaigaTestClient.Create(handler))
+        {
+            var error = await Assert.ThrowsAsync<TaigaRequestException>(() =>
+                new EpicApi(fixture.Transport).LinkUserStoryToEpicAsync(301, 102));
+            Assert.Contains("unexpected epic/user story relationship", error.Message);
+            Assert.DoesNotContain("secret", error.Message);
+            AssertRequests(handler, afterDuplicate ? 6 : 2);
+        }
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden, EpicStoryLinkFixtures.Duplicate, "permission denied")]
+    [InlineData(HttpStatusCode.Forbidden, EpicStoryLinkFixtures.DjangoDuplicate, "permission denied")]
+    [InlineData(HttpStatusCode.BadRequest, """{"non_field_errors":["Order must be unique"]}""", "validation failed")]
+    [InlineData(HttpStatusCode.BadRequest, """{"user_story":["This story is already linked to a different epic."]}""", "validation failed")]
+    [InlineData(HttpStatusCode.BadRequest, """{"__all__":["This project is already related to a different portfolio."]}""", "validation failed")]
+    [InlineData(HttpStatusCode.BadRequest, """{"epic":"An epic with this user_story order already exists."}""", "validation failed")]
+    [InlineData(HttpStatusCode.BadRequest, """{"non_field_errors":["The order must be unique among user_story entries in this epic."]}""", "validation failed")]
+    [InlineData(HttpStatusCode.BadRequest, """{"non_field_errors":["The fields epic, user_story must make a unique set."],"order":["Invalid order."]}""", "validation failed")]
+    [InlineData(HttpStatusCode.BadRequest, """{"non_field_errors":["The fields epic, user_story must make a unique set.","Invalid order."]}""", "validation failed")]
+    public async Task DoNotReconcileUnrelatedErrors(HttpStatusCode status, string body, string category)
+    {
+        // A second GET would find the requested pair and hide the original failure.
+        var handler = LinkPostErrorRoutes(body, EpicStoryLinkFixtures.Success, status);
+        using (var fixture = TaigaTestClient.Create(handler))
+        {
+            var error = await Assert.ThrowsAsync<TaigaRequestException>(() =>
+                new EpicApi(fixture.Transport).LinkUserStoryToEpicAsync(301, 102));
+            Assert.Equal(status, error.StatusCode);
+            Assert.Contains(category, error.Message);
+            Assert.DoesNotContain("unique", error.Message);
+            Assert.DoesNotContain("already", error.Message);
+            Assert.DoesNotContain("Invalid order", error.Message);
+            AssertRequests(handler, 5);
+        }
+    }
+
+    private static FakeHttpMessageHandler LinkPostErrorRoutes(
+        string errorBody,
+        string receipt,
+        HttpStatusCode status = HttpStatusCode.BadRequest)
     {
         var nestedReads = 0;
-        var handler = new FakeHttpMessageHandler()
+        return new FakeHttpMessageHandler()
             .AddRoute(
                 HttpMethod.Get,
                 "/api/v1/epics/301/related_userstories/102",
@@ -153,7 +218,7 @@ public sealed class EpicStoryLinkApiTests
                     nestedReads++;
                     return nestedReads == 1
                         ? Response(HttpStatusCode.NotFound, EpicStoryLinkFixtures.MissingLink)
-                        : Response(HttpStatusCode.OK, EpicStoryLinkFixtures.Success);
+                        : Response(HttpStatusCode.OK, receipt);
                 })
             .AddJsonRoute(HttpMethod.Get, "/api/v1/epics/301", EpicDetailFixtures.Rich)
             .AddJsonRoute(
@@ -163,20 +228,48 @@ public sealed class EpicStoryLinkApiTests
             .AddJsonRoute(
                 HttpMethod.Post,
                 "/api/v1/epics/301/related_userstories",
-                EpicStoryLinkFixtures.Duplicate,
-                HttpStatusCode.BadRequest);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
-        {
-            var link = await NewApi(handler, auth).LinkUserStoryToEpicAsync(301, 102, order: 9001);
+                errorBody,
+                status);
+    }
 
+    [Theory]
+    [InlineData(EpicStoryLinkFixtures.Duplicate)]
+    [InlineData(EpicStoryLinkFixtures.DjangoDuplicate)]
+    [InlineData("""{"non_field_errors":"The fields user_story, epic must make a unique set."}""")]
+    [InlineData("""{"__all__":["Related user story with this Epic and User story already exists."]}""")]
+    public async Task LinkUserStoryToEpicAsync_RecognizedConcurrentDuplicateReadsBackConfirmedLink(string errorBody)
+    {
+        var handler = LinkPostErrorRoutes(errorBody, EpicStoryLinkFixtures.Success);
+        using (var fixture = TaigaTestClient.Create(handler))
+        {
+            var link = await new EpicApi(fixture.Transport).LinkUserStoryToEpicAsync(301, 102, order: 17);
+
+            Assert.Equal(301, link.EpicId);
+            Assert.Equal(102, link.UserStoryId);
             Assert.Equal(9001, link.Order);
             Assert.False(link.Created);
+            AssertRequests(handler, 6);
             Assert.Equal(2, handler.Requests.Count(request => request.Method == HttpMethod.Get &&
                 request.Uri.AbsolutePath.EndsWith("related_userstories/102", StringComparison.Ordinal)));
             Assert.Single(handler.Requests, request => request.Method == HttpMethod.Post &&
                 request.Uri.AbsolutePath.EndsWith("/related_userstories", StringComparison.Ordinal));
         }
+    }
+
+    [Fact]
+    public async Task LinkUserStoryToEpicAsync_UnconfirmedDuplicatePreservesValidationError()
+    {
+        var handler = MissingLinkThenResourceRoutes()
+            .AddJsonRoute(HttpMethod.Post, "/api/v1/epics/301/related_userstories",
+                EpicStoryLinkFixtures.DjangoDuplicate, HttpStatusCode.BadRequest);
+        using var fixture = TaigaTestClient.Create(handler);
+
+        var error = await Assert.ThrowsAsync<TaigaRequestException>(() =>
+            new EpicApi(fixture.Transport).LinkUserStoryToEpicAsync(301, 102));
+
+        Assert.Equal(HttpStatusCode.BadRequest, error.StatusCode);
+        Assert.Equal("Taiga HTTP 400: validation failed.", error.Message);
+        AssertRequests(handler, 6);
     }
 
     [Fact]
@@ -188,11 +281,10 @@ public sealed class EpicStoryLinkApiTests
                 "/api/v1/epics/301/related_userstories",
                 "{\"user_story\":[\"The story is not accessible\"]}",
                 HttpStatusCode.BadRequest);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).LinkUserStoryToEpicAsync(301, 102));
+                new EpicApi(fixture.Transport).LinkUserStoryToEpicAsync(301, 102));
 
             Assert.Contains("400", exception.Message);
             Assert.Contains("user_story: rejected", exception.Message);
@@ -212,10 +304,9 @@ public sealed class EpicStoryLinkApiTests
                 "/api/v1/epics/301/related_userstories",
                 EpicStoryLinkFixtures.Success,
                 HttpStatusCode.Created);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var link = await NewApi(handler, auth).LinkUserStoryToEpicAsync(301, 102);
+            var link = await new EpicApi(fixture.Transport).LinkUserStoryToEpicAsync(301, 102);
 
             Assert.True(link.Created);
             Assert.Single(handler.Requests, request => request.Method == HttpMethod.Post &&
@@ -238,13 +329,13 @@ public sealed class EpicStoryLinkApiTests
                 "/api/v1/userstories/102",
                 "{\"detail\":\"missing story\"}",
                 HttpStatusCode.NotFound);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).LinkUserStoryToEpicAsync(301, 102));
+                new EpicApi(fixture.Transport).LinkUserStoryToEpicAsync(301, 102));
 
             Assert.Contains("404", exception.Message);
+            AssertRequests(handler, 4);
             Assert.Contains("resource not found", exception.Message);
             Assert.DoesNotContain(handler.Requests, request => request.Method == HttpMethod.Post &&
                 request.Uri.AbsolutePath.EndsWith("/related_userstories", StringComparison.Ordinal));
@@ -259,11 +350,10 @@ public sealed class EpicStoryLinkApiTests
                 HttpMethod.Post,
                 "/api/v1/epics/301/related_userstories",
                 new IOException("secret transport details"));
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).LinkUserStoryToEpicAsync(301, 102));
+                new EpicApi(fixture.Transport).LinkUserStoryToEpicAsync(301, 102));
 
             Assert.Contains("may already have applied", exception.Message);
             Assert.DoesNotContain("secret transport details", exception.Message);
@@ -277,6 +367,8 @@ public sealed class EpicStoryLinkApiTests
     [Theory]
     [InlineData("{\"epic\":301,\"user_story\":102}")]
     [InlineData("{\"epic\":301,\"user_story\":102,\"order\":\"later\"}")]
+    [InlineData("""{"epic":999,"user_story":102,"order":1}""")]
+    [InlineData("""{"epic":301,"user_story":103,"order":1}""")]
     public async Task LinkUserStoryToEpicAsync_ReportsMalformedSuccessfulResponseAsPotentiallyApplied(string responseBody)
     {
         var handler = MissingLinkThenResourceRoutes()
@@ -285,14 +377,14 @@ public sealed class EpicStoryLinkApiTests
                 "/api/v1/epics/301/related_userstories",
                 responseBody,
                 HttpStatusCode.Created);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).LinkUserStoryToEpicAsync(301, 102));
+                new EpicApi(fixture.Transport).LinkUserStoryToEpicAsync(301, 102));
 
             Assert.Contains("may already have applied", exception.Message);
             Assert.Contains("response mapping failed", exception.Message);
+            AssertRequests(handler, 5);
             Assert.Single(handler.Requests, request => request.Method == HttpMethod.Post &&
                 request.Uri.AbsolutePath.EndsWith("/related_userstories", StringComparison.Ordinal));
         }
@@ -312,13 +404,13 @@ public sealed class EpicStoryLinkApiTests
                 "/api/v1/epics/301",
                 EpicStoryLinkFixtures.PermissionDenied,
                 HttpStatusCode.Forbidden);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).LinkUserStoryToEpicAsync(301, 102));
+                new EpicApi(fixture.Transport).LinkUserStoryToEpicAsync(301, 102));
 
             Assert.Contains("403", exception.Message);
+            AssertRequests(handler, 3);
             Assert.Contains("permission denied", exception.Message);
             Assert.DoesNotContain(handler.Requests, request => request.Method == HttpMethod.Post &&
                 request.Uri.AbsolutePath.EndsWith("/related_userstories", StringComparison.Ordinal));
@@ -332,11 +424,10 @@ public sealed class EpicStoryLinkApiTests
     public async Task LinkUserStoryToEpicAsync_RejectsNonpositiveIdsBeforeHttp(int epicId, int userStoryId)
     {
         var handler = new FakeHttpMessageHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             await Assert.ThrowsAsync<ArgumentException>(() =>
-                NewApi(handler, auth).LinkUserStoryToEpicAsync(epicId, userStoryId));
+                new EpicApi(fixture.Transport).LinkUserStoryToEpicAsync(epicId, userStoryId));
 
             Assert.Empty(handler.Requests);
         }
@@ -360,9 +451,6 @@ public sealed class EpicStoryLinkApiTests
         {
             Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json")
         };
-
-    private static EpicApi NewApi(FakeHttpMessageHandler handler, AuthClient auth)
-        => new(new TaigaTransport(new TestHttpClientFactory(handler), auth));
 }
 
 public sealed class EpicStoryLinkToolTests
@@ -375,10 +463,9 @@ public sealed class EpicStoryLinkToolTests
                 HttpMethod.Get,
                 "/api/v1/epics/301/related_userstories/102",
                 "{\"epic\":301,\"user_story\":102,\"order\":1234}");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var json = JsonSerializer.Deserialize<JsonElement>(await new EpicTools(NewApi(handler, auth)).LinkUserStoryToEpic(301, 102, 9001));
+            var json = JsonSerializer.Deserialize<JsonElement>(await new EpicTools(new EpicApi(fixture.Transport)).LinkUserStoryToEpic(301, 102, 9001));
 
             Assert.Equal(301, json.GetProperty("epic_id").GetInt32());
             Assert.Equal(102, json.GetProperty("user_story_id").GetInt32());
@@ -396,11 +483,10 @@ public sealed class EpicStoryLinkToolTests
                 "/api/v1/epics/301/related_userstories",
                 "{\"epic\":301,\"user_story\":102,\"order\":null}",
                 HttpStatusCode.Created);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<ModelContextProtocol.McpException>(() =>
-                new EpicTools(NewApi(handler, auth)).LinkUserStoryToEpic(301, 102));
+                new EpicTools(new EpicApi(fixture.Transport)).LinkUserStoryToEpic(301, 102));
 
             Assert.Contains("may already have applied", exception.Message);
             Assert.DoesNotContain("order", exception.Message, StringComparison.OrdinalIgnoreCase);
@@ -419,7 +505,4 @@ public sealed class EpicStoryLinkToolTests
                 HttpMethod.Get,
                 "/api/v1/userstories/102",
                 "{\"id\":102,\"ref\":18,\"project\":123,\"status\":7,\"status_extra_info\":{\"name\":\"Ready\"},\"version\":4}");
-
-    private static EpicApi NewApi(FakeHttpMessageHandler handler, AuthClient auth)
-        => new(new TaigaTransport(new TestHttpClientFactory(handler), auth));
 }

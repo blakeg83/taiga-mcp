@@ -104,7 +104,7 @@ public sealed class EpicApi
         InputValidation.Nonnegative(version, nameof(version));
         if (subject is not null) InputValidation.Required(subject, nameof(subject));
 
-        var clearAssignedTo = ValidateClearFields(clearFields, assigned_to);
+        var clearAssignedTo = InputValidation.ClearFields(clearFields, assigned_to).ClearAssignedTo;
         if (subject is null && description is null && status is null && assigned_to is null &&
             color is null && tags is null && !clearAssignedTo && string.IsNullOrWhiteSpace(comment))
             throw new ArgumentException("An update requires a change or a nonblank comment.");
@@ -203,7 +203,7 @@ public sealed class EpicApi
             using var document = await _transport.ReadAsync(request, cancellationToken);
             try
             {
-                return MapUserStoryLink(document.RootElement, created: true);
+                return MapUserStoryLink(document.RootElement, epicId, userStoryId, created: true);
             }
             catch (OperationCanceledException)
             {
@@ -259,7 +259,7 @@ public sealed class EpicApi
         try
         {
             using var document = await _transport.ReadAsync(request, cancellationToken);
-            return MapUserStoryLink(document.RootElement, created: false);
+            return MapUserStoryLink(document.RootElement, epicId, userStoryId, created: false);
         }
         catch (TaigaRequestException exception) when (exception.StatusCode == System.Net.HttpStatusCode.NotFound)
         {
@@ -267,9 +267,11 @@ public sealed class EpicApi
         }
     }
 
-    private static EpicUserStoryLinkDto MapUserStoryLink(JsonElement link, bool created)
+    private static EpicUserStoryLinkDto MapUserStoryLink(JsonElement link, int epicId, int userStoryId, bool created)
     {
         var relationship = MapEpicUserStoryRelationship(link);
+        if (relationship.EpicId != epicId || relationship.UserStoryId != userStoryId)
+            throw new TaigaRequestException("Taiga returned an unexpected epic/user story relationship.");
 
         return new EpicUserStoryLinkDto
         {
@@ -308,7 +310,7 @@ public sealed class EpicApi
         CancellationToken cancellationToken = default)
         => (await ListEpicUserStoriesPageAsync(epicId, page, cancellationToken)).Items;
 
-    internal async Task<EpicUserStoryRelationshipListPage> ListEpicUserStoriesPageAsync(
+    internal async Task<TaigaPage<EpicUserStoryRelationshipDto>> ListEpicUserStoriesPageAsync(
         int epicId,
         int page = 1,
         CancellationToken cancellationToken = default)
@@ -335,7 +337,7 @@ public sealed class EpicApi
         }
 
         var pageInfo = TaigaPagination.Parse(response.Headers, response.RequestUri);
-        return new EpicUserStoryRelationshipListPage(
+        return new TaigaPage<EpicUserStoryRelationshipDto>(
             items,
             page,
             pageInfo.Total,
@@ -358,7 +360,7 @@ public sealed class EpicApi
         CancellationToken cancellationToken = default)
         => (await ListEpicStatusesPageAsync(projectId, page, cancellationToken)).Items;
 
-    internal async Task<EpicStatusListPage> ListEpicStatusesPageAsync(
+    internal async Task<TaigaPage<EpicStatusDto>> ListEpicStatusesPageAsync(
         int projectId,
         int page = 1,
         CancellationToken cancellationToken = default)
@@ -385,10 +387,10 @@ public sealed class EpicApi
         }
 
         var pageInfo = TaigaPagination.Parse(response.Headers, response.RequestUri);
-        return new EpicStatusListPage(items, page, pageInfo.Total, pageInfo.NextPage, pageInfo.HasMore);
+        return new TaigaPage<EpicStatusDto>(items, page, pageInfo.Total, pageInfo.NextPage, pageInfo.HasMore);
     }
 
-    internal async Task<EpicListPage> ListEpicsPageAsync(
+    internal async Task<TaigaPage<EpicDto>> ListEpicsPageAsync(
         int projectId,
         EpicListOptions options,
         CancellationToken cancellationToken = default)
@@ -410,7 +412,7 @@ public sealed class EpicApi
             items.Add(MapEpic(epic));
 
         var pageInfo = TaigaPagination.Parse(response.Headers, response.RequestUri);
-        return new EpicListPage(
+        return new TaigaPage<EpicDto>(
             items,
             options.Page,
             pageInfo.Total,
@@ -453,77 +455,17 @@ public sealed class EpicApi
         if (status.ValueKind != JsonValueKind.Object)
             throw new TaigaRequestException("Taiga returned invalid epic status data.");
 
+        var fields = new StatusFields(status, "epic");
         return new EpicStatusDto
         {
-            Id = ReadEpicStatusRequiredPositiveInt(status, "id"),
-            Project = ReadEpicStatusOptionalPositiveInt(status, "project"),
-            Name = ReadEpicStatusOptionalString(status, "name"),
-            Slug = ReadEpicStatusOptionalString(status, "slug"),
-            Order = ReadEpicStatusOptionalInt(status, "order"),
-            Color = ReadEpicStatusOptionalString(status, "color"),
-            IsClosed = ReadEpicStatusOptionalBoolean(status, "is_closed")
+            Id = fields.Id,
+            Project = fields.Project,
+            Name = fields.Name,
+            Slug = fields.Slug,
+            Order = fields.Order,
+            Color = fields.Color,
+            IsClosed = fields.IsClosed
         };
-    }
-
-    private static int ReadEpicStatusRequiredPositiveInt(JsonElement status, string propertyName)
-    {
-        if (!status.TryGetProperty(propertyName, out var value) ||
-            value.ValueKind != JsonValueKind.Number ||
-            !value.TryGetInt32(out var number) ||
-            number <= 0)
-            throw new TaigaRequestException($"Taiga returned invalid epic status {propertyName} data.");
-
-        return number;
-    }
-
-    private static int? ReadEpicStatusOptionalPositiveInt(JsonElement status, string propertyName)
-    {
-        if (!status.TryGetProperty(propertyName, out var value) ||
-            value.ValueKind == JsonValueKind.Null)
-            return null;
-
-        if (value.ValueKind != JsonValueKind.Number ||
-            !value.TryGetInt32(out var number) ||
-            number <= 0)
-            throw new TaigaRequestException($"Taiga returned invalid epic status {propertyName} data.");
-
-        return number;
-    }
-
-    private static int? ReadEpicStatusOptionalInt(JsonElement status, string propertyName)
-    {
-        if (!status.TryGetProperty(propertyName, out var value) ||
-            value.ValueKind == JsonValueKind.Null)
-            return null;
-
-        if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out var number))
-            throw new TaigaRequestException($"Taiga returned invalid epic status {propertyName} data.");
-
-        return number;
-    }
-
-    private static string? ReadEpicStatusOptionalString(JsonElement status, string propertyName)
-    {
-        if (!status.TryGetProperty(propertyName, out var value) ||
-            value.ValueKind == JsonValueKind.Null)
-            return null;
-
-        if (value.ValueKind != JsonValueKind.String)
-            throw new TaigaRequestException($"Taiga returned invalid epic status {propertyName} data.");
-
-        return value.GetString();
-    }
-
-    private static bool? ReadEpicStatusOptionalBoolean(JsonElement status, string propertyName)
-    {
-        if (!status.TryGetProperty(propertyName, out var value) ||
-            value.ValueKind == JsonValueKind.Null)
-            return null;
-
-        if (value.ValueKind is not JsonValueKind.True and not JsonValueKind.False)
-            throw new TaigaRequestException($"Taiga returned invalid epic status {propertyName} data.");
-
-        return value.GetBoolean();
     }
 
     private static EpicDetailDto MapEpicDetail(JsonElement epic)
@@ -663,37 +605,4 @@ public sealed class EpicApi
 
         return value.GetString();
     }
-
-    private static bool ValidateClearFields(string[]? clearFields, int? assignedTo)
-    {
-        if (clearFields is null) return false;
-
-        var clearAssignedTo = false;
-        foreach (var field in clearFields)
-        {
-            if (!string.Equals(field, "assigned_to", StringComparison.Ordinal))
-                throw new ArgumentException($"clearFields contains unsupported field '{field}'.");
-
-            clearAssignedTo = true;
-        }
-
-        if (clearAssignedTo && assignedTo.HasValue)
-            throw new ArgumentException("assigned_to cannot be set and cleared in the same update.");
-
-        return clearAssignedTo;
-    }
 }
-
-internal sealed record EpicStatusListPage(
-    IReadOnlyList<EpicStatusDto> Items,
-    int Page,
-    int? Total,
-    int? NextPage,
-    bool? HasMore);
-
-internal sealed record EpicUserStoryRelationshipListPage(
-    IReadOnlyList<EpicUserStoryRelationshipDto> Items,
-    int Page,
-    int? Total,
-    int? NextPage,
-    bool? HasMore);

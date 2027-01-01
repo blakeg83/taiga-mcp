@@ -13,10 +13,9 @@ public sealed class EpicDetailTests
     public async Task GetEpicAsync_MapsRichDetailWithoutRelationshipReads()
     {
         var handler = EpicRoutes(EpicDetailFixtures.Rich, 301);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var epic = await NewApi(handler, auth).GetEpicAsync(301);
+            var epic = await new EpicApi(fixture.Transport).GetEpicAsync(301);
 
             Assert.Equal(301, epic.Id);
             Assert.Equal(12, epic.Ref);
@@ -53,10 +52,9 @@ public sealed class EpicDetailTests
     public async Task GetEpicAsync_RejectsMalformedRequiredDetailFields(string payload)
     {
         var handler = EpicRoutes(payload, 301);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var exception = await Assert.ThrowsAsync<TaigaRequestException>(() => NewApi(handler, auth).GetEpicAsync(301));
+            var exception = await Assert.ThrowsAsync<TaigaRequestException>(() => new EpicApi(fixture.Transport).GetEpicAsync(301));
 
             Assert.Contains("epic", exception.Message);
         }
@@ -66,10 +64,9 @@ public sealed class EpicDetailTests
     public async Task GetEpicAsync_RejectsNonpositiveIdBeforeHttp()
     {
         var handler = new FakeHttpMessageHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            await Assert.ThrowsAsync<ArgumentException>(() => NewApi(handler, auth).GetEpicAsync(0));
+            await Assert.ThrowsAsync<ArgumentException>(() => new EpicApi(fixture.Transport).GetEpicAsync(0));
 
             Assert.Empty(handler.Requests);
         }
@@ -81,10 +78,9 @@ public sealed class EpicDetailTests
         var handler = EpicRoutes(
             """{"id":301,"ref":12,"project":123,"status":99,"status_extra_info":null,"version":1}""",
             301);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var epic = await NewApi(handler, auth).GetEpicAsync(301);
+            var epic = await new EpicApi(fixture.Transport).GetEpicAsync(301);
 
             Assert.Equal(99, epic.StatusId);
             Assert.Null(epic.Status);
@@ -98,10 +94,9 @@ public sealed class EpicDetailTests
         var handler = EpicRoutes(
             """{"id":301,"ref":12,"project":123,"subject":"Backlog","description":"","status":null,"assigned_to":null,"color":null,"tags":[],"version":0,"future_field":{"ignored":true}}""",
             301);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var json = JsonSerializer.Deserialize<JsonElement>(await new EpicTools(NewApi(handler, auth)).GetEpic(301));
+            var json = JsonSerializer.Deserialize<JsonElement>(await new EpicTools(new EpicApi(fixture.Transport)).GetEpic(301));
 
             Assert.Equal(0, json.GetProperty("version").GetInt32());
             Assert.Equal(JsonValueKind.Array, json.GetProperty("tags").ValueKind);
@@ -124,19 +119,15 @@ public sealed class EpicDetailTests
                 "/api/v1/epics/301",
                 "{\"detail\":\"secret epic credentials\"}",
                 statusCode);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var exception = await Assert.ThrowsAsync<McpException>(() => new EpicTools(NewApi(handler, auth)).GetEpic(301));
+            var exception = await Assert.ThrowsAsync<McpException>(() => new EpicTools(new EpicApi(fixture.Transport)).GetEpic(301));
 
             Assert.Contains(((int)statusCode).ToString(), exception.Message);
             Assert.Contains(category, exception.Message);
             Assert.DoesNotContain("secret epic credentials", exception.Message);
         }
     }
-
-    private static EpicApi NewApi(FakeHttpMessageHandler handler, AuthClient auth)
-        => new(new TaigaTransport(new TestHttpClientFactory(handler), auth));
 
     private static FakeHttpMessageHandler EpicRoutes(string epic, int epicId)
         => new FakeHttpMessageHandler()

@@ -209,14 +209,17 @@ public sealed class HttpMcpIntegrationTests
                 WorkingDirectory = Path.GetDirectoryName(assemblyPath)!
             };
             startInfo.ArgumentList.Add(assemblyPath);
-            startInfo.Environment["TAIGA__BASEURL"] = taigaBaseUrl;
-            startInfo.Environment["TAIGA__USERNAME"] = username;
-            startInfo.Environment["TAIGA__PASSWORD"] = password;
-            startInfo.Environment["MCP__TRANSPORT"] = "http";
-            startInfo.Environment["MCP__ADDRESS"] = "127.0.0.1";
-            startInfo.Environment["MCP__PORT"] = port.ToString();
-            startInfo.Environment["MCP__PATH"] = path;
-            startInfo.Environment["DOTNET_NOLOGO"] = "1";
+            McpTestEnvironment.Apply(startInfo, new Dictionary<string, string>
+            {
+                ["TAIGA__BASEURL"] = taigaBaseUrl,
+                ["TAIGA__USERNAME"] = username,
+                ["TAIGA__PASSWORD"] = password,
+                ["MCP__TRANSPORT"] = "http",
+                ["MCP__ADDRESS"] = "127.0.0.1",
+                ["MCP__PORT"] = port.ToString(),
+                ["MCP__PATH"] = path,
+                ["DOTNET_NOLOGO"] = "1"
+            });
 
             var process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
             if (!process.Start())

@@ -44,7 +44,7 @@ public sealed class IssueTools
             IncludeClosed = includeClosed
         }, cancellationToken);
         return includePageInfo
-            ? ToolResponseJson.SerializePage(result.Items, result.Page, result.Total, result.NextPage, result.HasMore)
+            ? ToolResponseJson.SerializePage(result)
             : ToolResponseJson.Serialize(result.Items);
     });
 

@@ -68,7 +68,7 @@ public sealed class IssueApi
     public async Task<IReadOnlyList<IssueDto>> ListIssuesAsync(int projectId, int page, CancellationToken cancellationToken = default)
         => (await ListIssuesPageAsync(projectId, new IssueListOptions { Page = page }, cancellationToken)).Items;
 
-    internal async Task<IssueListPage> ListIssuesPageAsync(
+    internal async Task<TaigaPage<IssueDto>> ListIssuesPageAsync(
         int projectId,
         IssueListOptions options,
         CancellationToken cancellationToken = default)
@@ -91,7 +91,7 @@ public sealed class IssueApi
             items.Add(MapIssue(it, statuses, severities, types, priorities));
 
         var pageInfo = TaigaPagination.Parse(response.Headers, response.RequestUri);
-        return new IssueListPage(
+        return new TaigaPage<IssueDto>(
             items,
             options.Page,
             pageInfo.Total,
@@ -116,12 +116,35 @@ public sealed class IssueApi
         InputValidation.Positive(issueId, nameof(issueId));
         using var req = new HttpRequestMessage(HttpMethod.Get, $"issues/{issueId}");
         using var doc = await _transport.ReadAsync(req, cancellationToken);
-        var el = doc.RootElement;
-        int proj = el.TryGetProperty("project", out var pEl) && pEl.TryGetInt32(out var pVal) ? pVal : 0;
-        var statuses = await _cache.GetStatusesAsync(proj, cancellationToken);
-        var severities = await _cache.GetSeveritiesAsync(proj, cancellationToken);
-        var types = await _cache.GetTypesAsync(proj, cancellationToken);
-        var priorities = await _cache.GetPrioritiesAsync(proj, cancellationToken);
+        return await MapAuthoritativeIssueAsync(doc.RootElement, cancellationToken, expectedIssueId: issueId);
+    }
+
+    private async Task<IssueDto> MapAuthoritativeIssueAsync(
+        JsonElement el,
+        CancellationToken cancellationToken,
+        int? expectedIssueId = null,
+        int? expectedProjectId = null)
+    {
+        int RequiredNumber(string property, int minimum)
+        {
+            if (el.ValueKind != JsonValueKind.Object || !el.TryGetProperty(property, out var value) ||
+                value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out var number) || number < minimum)
+                throw new TaigaRequestException($"Taiga returned invalid issue {property} data.");
+
+            return number;
+        }
+
+        var id = RequiredNumber("id", 1);
+        var projectId = RequiredNumber("project", 1);
+        RequiredNumber("version", 0);
+        if ((expectedIssueId.HasValue && id != expectedIssueId) ||
+            (expectedProjectId.HasValue && projectId != expectedProjectId))
+            throw new TaigaRequestException("Taiga returned an unexpected issue or project.");
+
+        var statuses = await _cache.GetStatusesAsync(projectId, cancellationToken);
+        var severities = await _cache.GetSeveritiesAsync(projectId, cancellationToken);
+        var types = await _cache.GetTypesAsync(projectId, cancellationToken);
+        var priorities = await _cache.GetPrioritiesAsync(projectId, cancellationToken);
         return MapIssue(el, statuses, severities, types, priorities);
     }
 
@@ -133,14 +156,8 @@ public sealed class IssueApi
         var items = new List<IssueCommentDto>(32);
         foreach (var el in doc.RootElement.EnumerateArray())
         {
-            bool isHidden = el.TryGetProperty("is_hidden", out var hiddenEl) && hiddenEl.ValueKind == JsonValueKind.True;
-            if (isHidden) continue;
-
-            if (!el.TryGetProperty("comment", out var commentEl) || commentEl.ValueKind != JsonValueKind.String)
-                continue;
-
-            var commentStr = commentEl.GetString();
-            if (string.IsNullOrEmpty(commentStr))
+            var commentStr = WorkItemHistoryApi.ReadVisibleComment(el);
+            if (commentStr is null)
                 continue;
 
             var userName = el.TryGetProperty("user", out var userEl)
@@ -270,24 +287,7 @@ public sealed class IssueApi
             Content = new StringContent(json, Encoding.UTF8, "application/json")
         };
         using var doc = await _transport.ReadAsync(req, cancellationToken);
-        try
-        {
-            var el = doc.RootElement;
-            int proj = el.TryGetProperty("project", out var pEl) && pEl.TryGetInt32(out var pVal) ? pVal : projectId;
-            var statuses = await _cache.GetStatusesAsync(proj, cancellationToken);
-            var severities = await _cache.GetSeveritiesAsync(proj, cancellationToken);
-            var types = await _cache.GetTypesAsync(proj, cancellationToken);
-            var priorities = await _cache.GetPrioritiesAsync(proj, cancellationToken);
-            return MapIssue(el, statuses, severities, types, priorities);
-        }
-        catch (OperationCanceledException)
-        {
-            throw new OperationCanceledException("Taiga write may already have applied; enrichment was cancelled. Read the entity before retrying.", cancellationToken);
-        }
-        catch (Exception)
-        {
-            throw new TaigaRequestException("Taiga write may already have applied; response enrichment failed. Read the entity before retrying.");
-        }
+        return await MapWrittenIssueAsync(doc.RootElement, cancellationToken, expectedProjectId: projectId);
     }
 
     public async Task<IssueDto> UpdateIssueAsync(
@@ -309,7 +309,7 @@ public sealed class IssueApi
         InputValidation.OptionalIds((status, nameof(status)), (type, nameof(type)), (priority, nameof(priority)), (severity, nameof(severity)), (assigned_to, nameof(assigned_to)));
         if (version < 0) throw new ArgumentException("version must be nonnegative.");
         if (subject is not null) InputValidation.Required(subject, nameof(subject));
-        var clearAssignedTo = ValidateClearFields(clearFields, assigned_to);
+        var clearAssignedTo = InputValidation.ClearFields(clearFields, assigned_to).ClearAssignedTo;
         if (subject is null && description is null && status is null && type is null && priority is null &&
             severity is null && assigned_to is null && tags is null && !clearAssignedTo && string.IsNullOrWhiteSpace(comment))
             throw new ArgumentException("An update requires a change or a nonblank comment.");
@@ -336,17 +336,18 @@ public sealed class IssueApi
         req.Headers.Accept.ParseAdd("application/json");
 
         using var doc = await _transport.ReadAsync(req, cancellationToken);
+        return await MapWrittenIssueAsync(doc.RootElement, cancellationToken, expectedIssueId: issueId);
+    }
+
+    private async Task<IssueDto> MapWrittenIssueAsync(
+        JsonElement issue,
+        CancellationToken cancellationToken,
+        int? expectedIssueId = null,
+        int? expectedProjectId = null)
+    {
         try
         {
-            var el = doc.RootElement;
-
-            int proj = el.TryGetProperty("project", out var pEl) && pEl.TryGetInt32(out var pVal) ? pVal : 0;
-            var statuses = await _cache.GetStatusesAsync(proj, cancellationToken);
-            var severities = await _cache.GetSeveritiesAsync(proj, cancellationToken);
-            var types = await _cache.GetTypesAsync(proj, cancellationToken);
-            var priorities = await _cache.GetPrioritiesAsync(proj, cancellationToken);
-
-            return MapIssue(el, statuses, severities, types, priorities);
+            return await MapAuthoritativeIssueAsync(issue, cancellationToken, expectedIssueId, expectedProjectId);
         }
         catch (OperationCanceledException)
         {
@@ -375,24 +376,4 @@ public sealed class IssueApi
             text,
             cancellationToken);
     }
-
-    private static bool ValidateClearFields(string[]? clearFields, int? assignedTo)
-    {
-        if (clearFields is null) return false;
-
-        bool clearAssignedTo = false;
-        foreach (var field in clearFields)
-        {
-            if (!string.Equals(field, "assigned_to", StringComparison.Ordinal))
-                throw new ArgumentException($"clearFields contains unsupported field '{field}'.");
-
-            clearAssignedTo = true;
-        }
-
-        if (clearAssignedTo && assignedTo.HasValue)
-            throw new ArgumentException("assigned_to cannot be set and cleared in the same update.");
-
-        return clearAssignedTo;
-    }
-
 }

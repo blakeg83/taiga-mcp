@@ -9,6 +9,80 @@ namespace TaigaMCP.Tests;
 
 public sealed class TaigaApiContractTests
 {
+    public static IEnumerable<object[]> InvalidIssues()
+    {
+        foreach (var method in new[] { "GET", "POST", "PATCH" })
+        {
+            yield return [method, "[]"];
+            yield return [method, method == "POST"
+                ? """{"id":42,"project":124,"version":0}"""
+                : """{"id":44,"project":123,"version":0}"""];
+            foreach (var field in new[] { "id", "project", "version" })
+            {
+                foreach (var value in new object?[] { null, -1, "secret", 1.5, 0 })
+                {
+                    if (field == "version" && value is 0)
+                        continue;
+                    var row = new Dictionary<string, object> { ["id"] = 42, ["project"] = 123, ["version"] = 1 };
+                    if (value == null) row.Remove(field);
+                    else row[field] = value;
+                    yield return [method, JsonSerializer.Serialize(row)];
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(InvalidIssues))]
+    public async Task InvalidAuthoritativeIssueStopsBeforeMetadata(string method, string body)
+    {
+        var path = method == "POST" ? "/api/v1/issues" : "/api/v1/issues/42";
+        var handler = new FakeHttpMessageHandler().AddJsonRoute(new HttpMethod(method), path, body);
+        using (var fixture = TaigaTestClient.Create(handler))
+        {
+            var transport = fixture.Transport;
+            var api = new IssueApi(transport, new IssueMetadataCache(transport));
+            var error = await Assert.ThrowsAsync<TaigaRequestException>(() => ReadIssue(api, method));
+            Assert.DoesNotContain("secret", error.Message);
+            Assert.Equal(method != "GET", error.Message.Contains("may already have applied"));
+            Assert.Equal(["POST /api/v1/auth", $"{method} {path}"],
+                handler.Requests.Select(r => $"{r.Method} {r.Uri.PathAndQuery}"));
+        }
+    }
+
+    [Theory]
+    [InlineData("GET")]
+    [InlineData("POST")]
+    [InlineData("PATCH")]
+    public async Task ExplicitVersionZeroIsEnriched(string method)
+    {
+        var handler = new FakeHttpMessageHandler()
+            .AddJsonRoute(new HttpMethod(method), method == "POST" ? "/api/v1/issues" : "/api/v1/issues/42",
+                """{"id":42,"project":123,"version":0,"status":1}""")
+            .AddJsonRoute(HttpMethod.Get, "/api/v1/issue-statuses", """[{"id":1,"name":"Open"}]""")
+            .AddJsonRoute(HttpMethod.Get, "/api/v1/severities", "[]")
+            .AddJsonRoute(HttpMethod.Get, "/api/v1/issue-types", "[]")
+            .AddJsonRoute(HttpMethod.Get, "/api/v1/priorities", "[]");
+        using (var fixture = TaigaTestClient.Create(handler))
+        {
+            var transport = fixture.Transport;
+            var issue = await ReadIssue(new IssueApi(transport, new IssueMetadataCache(transport)), method);
+            Assert.Equal(0, issue.Version);
+            Assert.Equal("Open", issue.Status);
+            Assert.Equal(6, handler.Requests.Count);
+            Assert.All(handler.Requests.Skip(2), r => Assert.Equal("?project=123", r.Uri.Query));
+        }
+    }
+
+    private static Task<Models.IssueDto> ReadIssue(IssueApi api, string method)
+        => method switch
+        {
+            "GET" => api.GetIssueAsync(42),
+            "POST" => api.CreateIssueAsync(123, "Create", null, null, null, null, null, null, null),
+            "PATCH" => api.UpdateIssueAsync(42, 0, subject: "Update"),
+            _ => throw new ArgumentOutOfRangeException(nameof(method))
+        };
+
     [Fact]
     public async Task GetIssueCommentsAsync_FiltersHiddenAndNonCommentHistory()
     {
@@ -16,23 +90,22 @@ public sealed class TaigaApiContractTests
             .AddJsonRoute(
                 HttpMethod.Get,
                 "/api/v1/history/issue/42",
-                """
-                [
-                  {"id":"hidden","is_hidden":true,"comment":"do not return"},
-                  {"id":"field-change","comment":null},
-                  {"id":"empty","comment":""},
-                  {"id":"visible","comment":"Looks good","created_at":"2026-09-28T12:00:00Z","user":{"name":"Example"}}
-                ]
-                """);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        var api = new IssueApi(new TaigaTransport(new TestHttpClientFactory(handler), auth), new IssueMetadataCache(new TaigaTransport(new TestHttpClientFactory(handler), auth)));
+                WorkItemHistoryFixtures.VisibilityPage.TrimEnd(']') +
+                """,{"id":"field-change","comment":null},{"id":"empty","comment":""},{"comment":"No metadata"}]""");
+        using var fixture = TaigaTestClient.Create(handler);
+        var api = new IssueApi(fixture.Transport, new IssueMetadataCache(fixture.Transport));
 
         var comments = await api.GetIssueCommentsAsync(42);
 
-        var comment = Assert.Single(comments);
-        Assert.Equal("visible", comment.Id);
-        Assert.Equal("Looks good", comment.Comment);
+        Assert.Equal(["visible", "last", null], comments.Select(item => item.Id));
+        Assert.Equal(["  **Markdown**  ", "Last", "No metadata"], comments.Select(item => item.Comment));
+        Assert.Equal("t2", comments[0].CreatedAt);
+        Assert.Equal("Example", comments[0].User!.Name);
+        Assert.Null(comments[2].CreatedAt);
+        Assert.DoesNotContain("secret", JsonSerializer.Serialize(comments));
+        Assert.Equal(2, handler.Requests.Count);
         var historyRequest = Assert.Single(handler.Requests, request => request.Uri.AbsolutePath.EndsWith("/history/issue/42"));
+        Assert.Equal("/api/v1/history/issue/42", historyRequest.Uri.PathAndQuery);
         Assert.Equal("Bearer synthetic-token", historyRequest.Headers["Authorization"].Single());
     }
 
@@ -50,8 +123,8 @@ public sealed class TaigaApiContractTests
             .AddJsonRoute(HttpMethod.Get, "/api/v1/severities", """[{"id":2,"name":"Normal"}]""")
             .AddJsonRoute(HttpMethod.Get, "/api/v1/issue-types", """[{"id":3,"name":"Bug"}]""")
             .AddJsonRoute(HttpMethod.Get, "/api/v1/priorities", """[{"id":4,"name":"Normal"}]""");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        var api = new IssueApi(new TaigaTransport(new TestHttpClientFactory(handler), auth), new IssueMetadataCache(new TaigaTransport(new TestHttpClientFactory(handler), auth)));
+        using var fixture = TaigaTestClient.Create(handler);
+        var api = new IssueApi(fixture.Transport, new IssueMetadataCache(fixture.Transport));
 
         var issue = await api.UpdateIssueAsync(42, version: 5, subject: "Updated");
 
@@ -81,8 +154,8 @@ public sealed class TaigaApiContractTests
                 """
                 [{"id":90,"ref":12,"subject":"Ship fix","status":10,"assigned_to":null,"modified_date":"2026-09-28T12:02:00Z"}]
                 """);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+        using var fixture = TaigaTestClient.Create(handler);
+        var api = new UserStoryApi(fixture.Transport);
 
         var stories = await api.ListUserStoriesAsync(123, page: 2);
 
@@ -102,8 +175,8 @@ public sealed class TaigaApiContractTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, "/api/v1/resolver", "{\"project\":123}");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        var api = new ProjectApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+        using var fixture = TaigaTestClient.Create(handler);
+        var api = new ProjectApi(fixture.Transport);
 
         Assert.Equal(123, await api.ResolveProjectIdAsync("demo project"));
 
@@ -129,8 +202,8 @@ public sealed class TaigaApiContractTests
             .AddJsonRoute(HttpMethod.Get, "/api/v1/issue-types", """[{"id":3,"name":"Bug"}]""")
             .AddJsonRoute(HttpMethod.Get, "/api/v1/priorities", """[{"id":4,"name":"Normal"}]""")
             .AddJsonRoute(HttpMethod.Get, "/api/v1/history/issue/42", "[]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        var api = new IssueApi(new TaigaTransport(new TestHttpClientFactory(handler), auth), new IssueMetadataCache(new TaigaTransport(new TestHttpClientFactory(handler), auth)));
+        using var fixture = TaigaTestClient.Create(handler);
+        var api = new IssueApi(fixture.Transport, new IssueMetadataCache(fixture.Transport));
         var tools = new IssueTools(api);
 
         var result = await tools.GetIssue(42);
@@ -152,8 +225,8 @@ public sealed class TaigaApiContractTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Patch, "/api/v1/issues/42", errorBody, statusCode);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        var api = new IssueApi(new TaigaTransport(new TestHttpClientFactory(handler), auth), new IssueMetadataCache(new TaigaTransport(new TestHttpClientFactory(handler), auth)));
+        using var fixture = TaigaTestClient.Create(handler);
+        var api = new IssueApi(fixture.Transport, new IssueMetadataCache(fixture.Transport));
 
         var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
             api.UpdateIssueAsync(42, version: 5, subject: "Updated"));

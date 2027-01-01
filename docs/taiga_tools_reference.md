@@ -564,10 +564,13 @@ when supplied. The operation does not require a story or epic version and does
 not update the story, its project, or any other epic relationships. Taiga
 decides whether an accessible cross-project relationship is permitted.
 
-A recognized concurrent uniqueness response is read back and reported as
-`created=false` only when the relationship read confirms it. Unrelated 400
-responses, permission failures, missing resources, transport failures, and
-ambiguous writes are returned as safe MCP errors; no POST retry is performed.
+After a POST returns HTTP 400, the tool reads the relationship once more only
+if the sole validation error identifies a duplicate epic and user story pair.
+It recognizes both the `user_story` field in the unique-set message and Django's
+`User story` label in the `__all__` message. Both IDs must match before the tool
+returns `created=false` with the server's order. Unrelated or mixed validation
+errors, permission failures, missing resources, transport failures, and
+ambiguous writes return safe MCP errors without another POST.
 
 ### `list_epic_user_stories` contract
 

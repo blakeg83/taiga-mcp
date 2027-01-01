@@ -76,12 +76,7 @@ public sealed class WorkItemAttachmentTools
     => await ToolErrors.RunAsync(async () =>
     {
         var result = await _attachments.ListPageAsync(kind, id, projectId, page, cancellationToken);
-        return ToolResponseJson.SerializePage(
-            result.Items,
-            result.Page,
-            result.Total,
-            result.NextPage,
-            result.HasMore);
+        return ToolResponseJson.SerializePage(result);
     });
 
     [McpServerTool(Name = "upload_work_item_attachment")]

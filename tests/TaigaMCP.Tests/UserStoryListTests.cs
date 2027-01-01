@@ -37,10 +37,9 @@ public sealed class UserStoryListTests
                     });
                 return AuthenticationTests.Json(JsonSerializer.Serialize(selected));
             });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var tools = new UserStoryTools(new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth)));
+            var tools = new UserStoryTools(new UserStoryApi(fixture.Transport));
 
             using var result = JsonDocument.Parse(await tools.ListUserStories(123));
 
@@ -55,10 +54,9 @@ public sealed class UserStoryListTests
     public async Task BaselineListUserStories_RejectsNonpositiveProjectAndPageBeforeHttp()
     {
         var handler = new FakeHttpMessageHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new UserStoryApi(fixture.Transport);
 
             await Assert.ThrowsAsync<ArgumentException>(() => api.ListUserStoriesAsync(0));
             await Assert.ThrowsAsync<ArgumentException>(() => api.ListUserStoriesAsync(123, 0));
@@ -78,10 +76,9 @@ public sealed class UserStoryListTests
                 ["x-pagination-count"] = "4",
                 ["x-pagination-next"] = "/api/v1/userstories?page=3"
             });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new UserStoryApi(fixture.Transport);
 
             var page = await api.ListUserStoriesPageAsync(123, new UserStoryListOptions
             {
@@ -118,10 +115,9 @@ public sealed class UserStoryListTests
     public async Task ListUserStoriesTool_SerializesNativeEstimatesWithoutDetailReads()
     {
         var handler = StoryRoutes("[{\"id\":90,\"ref\":12,\"project\":123,\"status\":10,\"points\":{\"7\":23},\"total_points\":0}]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var tools = new UserStoryTools(new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth)));
+            var tools = new UserStoryTools(new UserStoryApi(fixture.Transport));
 
             using var json = JsonDocument.Parse(await tools.ListUserStories(123));
             var story = json.RootElement[0];
@@ -135,10 +131,9 @@ public sealed class UserStoryListTests
     public async Task ListUserStoriesPage_BacklogUsesNullMilestoneFilterAndConflictFailsBeforeHttp()
     {
         var backlogHandler = StoryRoutes("[]");
-        var (backlogHttp, backlogAuth) = TaigaTestClient.Create(backlogHandler);
-        using (backlogHttp)
+        using (var fixture = TaigaTestClient.Create(backlogHandler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(backlogHandler), backlogAuth));
+            var api = new UserStoryApi(fixture.Transport);
 
             await api.ListUserStoriesPageAsync(123, new UserStoryListOptions { BacklogOnly = true });
 
@@ -149,10 +144,9 @@ public sealed class UserStoryListTests
         }
 
         var conflictHandler = new FakeHttpMessageHandler();
-        var (conflictHttp, conflictAuth) = TaigaTestClient.Create(conflictHandler);
-        using (conflictHttp)
+        using (var fixture = TaigaTestClient.Create(conflictHandler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(conflictHandler), conflictAuth));
+            var api = new UserStoryApi(fixture.Transport);
 
             var exception = await Assert.ThrowsAsync<ArgumentException>(() => api.ListUserStoriesPageAsync(
                 123,
@@ -167,10 +161,9 @@ public sealed class UserStoryListTests
     public async Task ListUserStoriesPage_IncludeFlagsAndExplicitStatusesHavePrecedence()
     {
         var handler = StoryRoutes("[]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new UserStoryApi(fixture.Transport);
 
             await api.ListUserStoriesPageAsync(123, new UserStoryListOptions());
             await api.ListUserStoriesPageAsync(123, new UserStoryListOptions { IncludeClosed = true });
@@ -202,10 +195,9 @@ public sealed class UserStoryListTests
     public async Task ListUserStoriesPage_MissingVersionStaysNullAndPublicJsonOmitsIt()
     {
         var handler = StoryRoutes("[{\"id\":90,\"project\":123,\"status\":10}]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var tools = new UserStoryTools(new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth)));
+            var tools = new UserStoryTools(new UserStoryApi(fixture.Transport));
 
             var json = JsonSerializer.Deserialize<JsonElement>(await tools.ListUserStories(123));
 
@@ -218,10 +210,9 @@ public sealed class UserStoryListTests
     public async Task ListUserStoriesPage_NonnumericOptionalVersionIsOmittedRatherThanFailing()
     {
         var handler = StoryRoutes("[{\"id\":90,\"project\":123,\"status\":10,\"version\":\"unknown\"}]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var tools = new UserStoryTools(new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth)));
+            var tools = new UserStoryTools(new UserStoryApi(fixture.Transport));
 
             var json = JsonSerializer.Deserialize<JsonElement>(await tools.ListUserStories(123));
 
@@ -233,10 +224,9 @@ public sealed class UserStoryListTests
     public async Task ListUserStoriesPage_PreservesServerOrderAndUnknownEmptyPageMetadata()
     {
         var orderedHandler = StoryRoutes("[{\"id\":92,\"ref\":2,\"project\":123},{\"id\":91,\"ref\":1,\"project\":123}]");
-        var (orderedHttp, orderedAuth) = TaigaTestClient.Create(orderedHandler);
-        using (orderedHttp)
+        using (var fixture = TaigaTestClient.Create(orderedHandler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(orderedHandler), orderedAuth));
+            var api = new UserStoryApi(fixture.Transport);
 
             var page = await api.ListUserStoriesPageAsync(123, new UserStoryListOptions { Page = 2 });
 
@@ -251,10 +241,9 @@ public sealed class UserStoryListTests
                 ["x-pagination-count"] = "not-a-number",
                 ["x-pagination-next"] = "https://evil.example/userstories?page=8"
             });
-        var (emptyHttp, emptyAuth) = TaigaTestClient.Create(emptyHandler);
-        using (emptyHttp)
+        using (var fixture = TaigaTestClient.Create(emptyHandler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(emptyHandler), emptyAuth));
+            var api = new UserStoryApi(fixture.Transport);
 
             var page = await api.ListUserStoriesPageAsync(123, new UserStoryListOptions { Page = 4 });
 
@@ -275,10 +264,9 @@ public sealed class UserStoryListTests
                 "/api/v1/userstory-statuses",
                 "{\"detail\":\"secret project data\"}",
                 HttpStatusCode.Forbidden);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var tools = new UserStoryTools(new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth)));
+            var tools = new UserStoryTools(new UserStoryApi(fixture.Transport));
 
             var exception = await Assert.ThrowsAsync<McpException>(() => tools.ListUserStories(123));
 

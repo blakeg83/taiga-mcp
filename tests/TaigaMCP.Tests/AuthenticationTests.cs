@@ -17,6 +17,66 @@ public sealed class AuthenticationTests
     }), NullLogger<AuthClient>.Instance);
 
     [Fact]
+    public async Task FactoryClientsArePerOperationAndLeaveSharedHandlerUsable()
+    {
+        using var handler = new FakeHttpMessageHandler()
+            .AddJsonRoute(HttpMethod.Post, "/api/v1/auth", """{"auth_token":"synthetic"}""")
+            .AddJsonRoute(HttpMethod.Get, "/api/v1/projects", "[]");
+        using var auth = CreateAuth();
+        var factory = new RecordingFactory(new TestHttpClientFactory(handler));
+        var transport = new TaigaTransport(factory, auth);
+        for (var i = 0; i < 2; i++)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "projects");
+            using var response = await transport.ReadAsync(request);
+            Assert.False(handler.IsDisposed);
+            Assert.Equal(i + 1, factory.Clients.Count);
+            var client = factory.Clients[i];
+            Assert.Null(client.DefaultRequestHeaders.Authorization);
+            Assert.Throws<ObjectDisposedException>(() => client.CancelPendingRequests());
+        }
+
+        Assert.NotSame(factory.Clients[0], factory.Clients[1]);
+        Assert.Equal(3, handler.Requests.Count);
+        Assert.False(handler.Requests[0].Headers.ContainsKey("Authorization"));
+        Assert.All(handler.Requests, request => Assert.Equal("application/json", Assert.Single(request.Headers["Accept"])));
+        Assert.All(handler.Requests.Skip(1), request =>
+            Assert.Equal("Bearer synthetic", Assert.Single(request.Headers["Authorization"])));
+    }
+
+    private sealed class RecordingFactory(IHttpClientFactory inner) : IHttpClientFactory
+    {
+        public List<HttpClient> Clients { get; } = [];
+
+        public HttpClient CreateClient(string name)
+        {
+            Assert.Equal("taiga", name);
+            var client = inner.CreateClient(name);
+            Clients.Add(client);
+            return client;
+        }
+    }
+
+    [Fact]
+    public async Task FixtureOwnsHandlerAndKeepsAuthenticationLocal()
+    {
+        for (var i = 0; i < 2; i++)
+        {
+            var handler = new FakeHttpMessageHandler().AddJsonRoute(HttpMethod.Get, "/api/v1/projects", "[]");
+            using (var fixture = TaigaTestClient.Create(handler))
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, "projects");
+                using var response = await fixture.Transport.ReadAsync(request);
+                Assert.False(handler.IsDisposed);
+                Assert.Equal(["/api/v1/auth", "/api/v1/projects"], handler.Requests.Select(r => r.Uri.AbsolutePath));
+                Assert.False(handler.Requests[0].Headers.ContainsKey("Authorization"));
+                Assert.Equal($"Bearer {TaigaTestClient.Token}", Assert.Single(handler.Requests[1].Headers["Authorization"]));
+            }
+            Assert.True(handler.IsDisposed);
+        }
+    }
+
+    [Fact]
     public async Task SendAsync_ConcurrentInitialCalls_OneLoginAndCancellableGate()
     {
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

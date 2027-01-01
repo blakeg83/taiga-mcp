@@ -25,12 +25,11 @@ public sealed class WorkItemAttachmentDownloadTests
                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1, 2, 3]) };
             });
         var destination = Path.Combine(Path.GetTempPath(), $"taiga-download-{Guid.NewGuid():N}.bin");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             try
             {
-                await NewApi(handler, auth).DownloadAsync("task", 901, destination);
+                await NewApi(fixture.Transport).DownloadAsync("task", 901, destination);
                 Assert.Equal(new byte[] { 1, 2, 3 }, await File.ReadAllBytesAsync(destination));
                 Assert.Equal(3, handler.Requests.Count);
             }
@@ -58,12 +57,11 @@ public sealed class WorkItemAttachmentDownloadTests
                 ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1, 2, 3]) }
                 : new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = new StringContent("media secret") });
         var destination = Path.Combine(Path.GetTempPath(), $"taiga-download-{Guid.NewGuid():N}.bin");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             try
             {
-                var result = await NewApi(handler, auth).DownloadAsync(kind, 901, destination);
+                var result = await NewApi(fixture.Transport).DownloadAsync(kind, 901, destination);
 
                 Assert.Equal(new byte[] { 1, 2, 3 }, await File.ReadAllBytesAsync(destination));
                 Assert.Equal(freshUrl, result.Attachment.Url);
@@ -93,11 +91,10 @@ public sealed class WorkItemAttachmentDownloadTests
             })
             .AddTextRoute(HttpMethod.Get, "/protected.bin", "media secret", HttpStatusCode.Forbidden);
         var destination = Path.Combine(Path.GetTempPath(), $"taiga-download-{Guid.NewGuid():N}.bin");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var error = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).DownloadAsync("task", 901, destination));
+                NewApi(fixture.Transport).DownloadAsync("task", 901, destination));
 
             Assert.Equal(HttpStatusCode.Forbidden, error.StatusCode);
             Assert.Contains("attachment download HTTP 403: media access denied", error.Message);
@@ -117,11 +114,10 @@ public sealed class WorkItemAttachmentDownloadTests
         var handler = new FakeHttpMessageHandler()
             .AddTextRoute(HttpMethod.Get, "/api/v1/tasks/attachments/901", "metadata secret", HttpStatusCode.Forbidden);
         var destination = Path.Combine(Path.GetTempPath(), $"taiga-download-{Guid.NewGuid():N}.bin");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var error = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                NewApi(handler, auth).DownloadAsync("task", 901, destination));
+                NewApi(fixture.Transport).DownloadAsync("task", 901, destination));
 
             Assert.Equal(HttpStatusCode.Forbidden, error.StatusCode);
             Assert.Contains("attachment metadata request failed", error.Message);
@@ -147,12 +143,11 @@ public sealed class WorkItemAttachmentDownloadTests
                 Content = new ByteArrayContent(bytes)
             });
         var destination = Path.Combine(Path.GetTempPath(), $"taiga-download-{Guid.NewGuid():N}.bin");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             try
             {
-                var result = await NewApi(handler, auth).DownloadAsync(kind, 901, destination);
+                var result = await NewApi(fixture.Transport).DownloadAsync(kind, 901, destination);
 
                 Assert.Equal(Path.GetFullPath(destination), result.Destination);
                 Assert.Equal(bytes.Length, result.Bytes);
@@ -178,12 +173,11 @@ public sealed class WorkItemAttachmentDownloadTests
                 Content = new ByteArrayContent([5, 4, 3])
             });
         var destination = Path.Combine(Path.GetTempPath(), $"taiga-download-{Guid.NewGuid():N}.bin");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             try
             {
-                var json = await new WorkItemAttachmentTools(NewApi(handler, auth))
+                var json = await new WorkItemAttachmentTools(NewApi(fixture.Transport))
                     .DownloadWorkItemAttachment("task", 901, destination);
                 var result = JsonSerializer.Deserialize<JsonElement>(json);
 
@@ -207,13 +201,12 @@ public sealed class WorkItemAttachmentDownloadTests
                 Content = new ByteArrayContent([1, 2, 3, 4, 5])
             });
         var destination = Path.Combine(Path.GetTempPath(), $"taiga-download-{Guid.NewGuid():N}.bin");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             try
             {
                 var api = new WorkItemAttachmentApi(
-                    new TaigaTransport(new TestHttpClientFactory(handler), auth),
+                    fixture.Transport,
                     Options.Create(new TaigaOptions { MaxAttachmentBytes = 4 }));
                 var error = await Assert.ThrowsAsync<TaigaRequestException>(() =>
                     api.DownloadAsync("task", 901, destination));
@@ -237,12 +230,11 @@ public sealed class WorkItemAttachmentDownloadTests
             });
         var destination = Path.Combine(Path.GetTempPath(), $"taiga-download-{Guid.NewGuid():N}.bin");
         var tempPrefix = $".{Path.GetFileName(destination)}.";
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             try
             {
-                var api = NewApi(handler, auth, maxBytes: 4);
+                var api = NewApi(fixture.Transport, maxBytes: 4);
                 var error = await Assert.ThrowsAsync<TaigaRequestException>(() =>
                     api.DownloadAsync("task", 901, destination));
 
@@ -264,13 +256,12 @@ public sealed class WorkItemAttachmentDownloadTests
                 Content = new FaultingContent([1, 2, 3, 4], failAfter: 2)
             });
         var destination = Path.Combine(Path.GetTempPath(), $"taiga-download-{Guid.NewGuid():N}.bin");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             try
             {
                 var error = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                    NewApi(handler, auth).DownloadAsync("task", 901, destination));
+                    NewApi(fixture.Transport).DownloadAsync("task", 901, destination));
 
                 Assert.Contains("network or local destination", error.Message);
                 Assert.DoesNotContain("stream secret", error.Message);
@@ -292,13 +283,12 @@ public sealed class WorkItemAttachmentDownloadTests
                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
             });
         var destination = Path.Combine(Path.GetTempPath(), $"taiga-download-{Guid.NewGuid():N}.bin");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             try
             {
                 var error = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                    NewApi(handler, auth).DownloadAsync("task", 901, destination));
+                    NewApi(fixture.Transport).DownloadAsync("task", 901, destination));
 
                 Assert.Contains("declared content length", error.Message);
                 Assert.False(File.Exists(destination));
@@ -317,13 +307,12 @@ public sealed class WorkItemAttachmentDownloadTests
                 Content = new UnknownLengthContent([1, 2, 3])
             });
         var destination = Path.Combine(Path.GetTempPath(), $"taiga-download-{Guid.NewGuid():N}.bin");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             try
             {
                 var error = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                    NewApi(handler, auth).DownloadAsync("task", 901, destination));
+                    NewApi(fixture.Transport).DownloadAsync("task", 901, destination));
 
                 Assert.Contains("declared attachment size", error.Message);
                 Assert.False(File.Exists(destination));
@@ -342,13 +331,12 @@ public sealed class WorkItemAttachmentDownloadTests
                 Content = new UnknownLengthContent([1, 2, 3])
             });
         var destination = Path.Combine(Path.GetTempPath(), $"taiga-download-{Guid.NewGuid():N}.bin");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             try
             {
                 var error = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                    NewApi(handler, auth).DownloadAsync("task", 901, destination));
+                    NewApi(fixture.Transport).DownloadAsync("task", 901, destination));
 
                 Assert.Contains("declared size", error.Message);
                 Assert.False(File.Exists(destination));
@@ -367,13 +355,12 @@ public sealed class WorkItemAttachmentDownloadTests
                 Content = new ByteArrayContent([1, 2, 3])
             });
         var destination = Path.Combine(Path.GetTempPath(), $"taiga-download-{Guid.NewGuid():N}.bin");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             try
             {
                 var error = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                    NewApi(handler, auth).DownloadAsync("task", 901, destination));
+                    NewApi(fixture.Transport).DownloadAsync("task", 901, destination));
 
                 Assert.Contains("declared size", error.Message);
                 Assert.False(File.Exists(destination));
@@ -393,13 +380,12 @@ public sealed class WorkItemAttachmentDownloadTests
                 Content = content
             });
         var destination = Path.Combine(Path.GetTempPath(), $"taiga-download-{Guid.NewGuid():N}.bin");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         using (var cancellation = new CancellationTokenSource())
         {
             try
             {
-                var download = NewApi(handler, auth).DownloadAsync("task", 901, destination, cancellation.Token);
+                var download = NewApi(fixture.Transport).DownloadAsync("task", 901, destination, cancellation.Token);
                 await content.ReadStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
                 cancellation.Cancel();
 
@@ -427,12 +413,11 @@ public sealed class WorkItemAttachmentDownloadTests
                 Content = new ByteArrayContent([9, 8, 7])
             });
         var destination = Path.Combine(Path.GetTempPath(), $"taiga-download-{Guid.NewGuid():N}.bin");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             try
             {
-                await NewApi(handler, auth).DownloadAsync("task", 901, destination);
+                await NewApi(fixture.Transport).DownloadAsync("task", 901, destination);
 
                 var fileRequests = handler.Requests
                     .Where(request => request.Uri.AbsolutePath is "/external/901.bin" or "/signed/901.bin")
@@ -444,8 +429,11 @@ public sealed class WorkItemAttachmentDownloadTests
         }
     }
 
-    [Fact]
-    public async Task DownloadAsync_DropsBearerWhenTrustedSourceRedirectsExternal()
+    [Theory]
+    [InlineData("https://files.example")]
+    [InlineData("http://fake.taiga.test")]
+    [InlineData("https://fake.taiga.test:8443")]
+    public async Task DownloadAsync_DropsBearerWhenTrustedSourceRedirectsExternal(string origin)
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(
@@ -454,24 +442,24 @@ public sealed class WorkItemAttachmentDownloadTests
                 DownloadFixtures.DetailWithUrl("https://fake.taiga.test/media/redirect", size: 3))
             .AddRoute(HttpMethod.Get, "/media/redirect", _ => new HttpResponseMessage(HttpStatusCode.Redirect)
             {
-                Headers = { Location = new Uri("https://files.example/signed/901.bin") }
+                Headers = { Location = new Uri($"{origin}/signed/901.bin?token=synthetic%2Bvalue") }
             })
             .AddRoute(HttpMethod.Get, "/signed/901.bin", _ => new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new ByteArrayContent([6, 5, 4])
             });
         var destination = Path.Combine(Path.GetTempPath(), $"taiga-download-{Guid.NewGuid():N}.bin");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             try
             {
-                await NewApi(handler, auth).DownloadAsync("task", 901, destination);
+                await NewApi(fixture.Transport).DownloadAsync("task", 901, destination);
 
                 var apiRequest = Assert.Single(handler.Requests, request => request.Uri.AbsolutePath == "/media/redirect");
                 var externalRequest = Assert.Single(handler.Requests, request => request.Uri.AbsolutePath == "/signed/901.bin");
                 Assert.Equal("Bearer synthetic-token", apiRequest.Headers["Authorization"].Single());
                 Assert.False(externalRequest.Headers.ContainsKey("Authorization"));
+                Assert.Equal($"{origin}/signed/901.bin?token=synthetic%2Bvalue", externalRequest.Uri.AbsoluteUri);
             }
             finally { File.Delete(destination); }
         }
@@ -493,12 +481,11 @@ public sealed class WorkItemAttachmentDownloadTests
         var nested = Path.Combine(directory, "nested");
         Directory.CreateDirectory(nested);
         var destination = Path.Combine(nested, "explicit.bin");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             try
             {
-                await NewApi(handler, auth).DownloadAsync("task", 901, destination);
+                await NewApi(fixture.Transport).DownloadAsync("task", 901, destination);
 
                 Assert.Equal(new byte[] { 4, 2 }, await File.ReadAllBytesAsync(destination));
                 Assert.False(File.Exists(Path.Combine(directory, "evil.bin")));
@@ -524,13 +511,12 @@ public sealed class WorkItemAttachmentDownloadTests
                 Headers = { Location = new Uri("file:///secret.bin") }
             });
         var destination = Path.Combine(Path.GetTempPath(), $"taiga-download-{Guid.NewGuid():N}.bin");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             try
             {
                 var error = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                    NewApi(handler, auth).DownloadAsync("task", 901, destination));
+                    NewApi(fixture.Transport).DownloadAsync("task", 901, destination));
 
                 Assert.Contains("unsupported redirect URL", error.Message);
                 Assert.False(File.Exists(destination));
@@ -557,12 +543,11 @@ public sealed class WorkItemAttachmentDownloadTests
                 Content = new ByteArrayContent([3, 2, 1])
             });
         var destination = Path.Combine(Path.GetTempPath(), $"taiga-download-{Guid.NewGuid():N}.bin");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             try
             {
-                await NewApi(handler, auth).DownloadAsync("task", 901, destination);
+                await NewApi(fixture.Transport).DownloadAsync("task", 901, destination);
 
                 var fileRequests = handler.Requests
                     .Where(request => request.Uri.AbsolutePath is "/media/redirect" or "/media/final")
@@ -584,13 +569,12 @@ public sealed class WorkItemAttachmentDownloadTests
             .AddJsonRoute(HttpMethod.Get, "/api/v1/tasks/attachments/901", DownloadFixtures.Detail)
             .AddJsonRoute(HttpMethod.Get, "/media/901.bin", "{\"detail\":\"binary secret\"}", statusCode);
         var destination = Path.Combine(Path.GetTempPath(), $"taiga-download-{Guid.NewGuid():N}.bin");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             try
             {
                 var error = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                    NewApi(handler, auth).DownloadAsync("task", 901, destination));
+                    NewApi(fixture.Transport).DownloadAsync("task", 901, destination));
 
                 Assert.Contains(category, error.Message);
                 Assert.DoesNotContain("binary secret", error.Message);
@@ -611,13 +595,12 @@ public sealed class WorkItemAttachmentDownloadTests
         var directory = Path.Combine(Path.GetTempPath(), $"taiga-download-{Guid.NewGuid():N}");
         Directory.CreateDirectory(directory);
         var destination = Path.Combine(directory, "safe.bin");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             try
             {
                 var error = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                    NewApi(handler, auth).DownloadAsync("task", 901, destination));
+                    NewApi(fixture.Transport).DownloadAsync("task", 901, destination));
 
                 Assert.Contains("unsupported download URL", error.Message);
                 Assert.False(File.Exists(destination));
@@ -642,13 +625,12 @@ public sealed class WorkItemAttachmentDownloadTests
             });
         var destination = Path.Combine(Path.GetTempPath(), $"taiga-download-{Guid.NewGuid():N}.bin");
         await File.WriteAllBytesAsync(destination, [7, 7, 7]);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             try
             {
                 var error = await Assert.ThrowsAsync<ArgumentException>(() =>
-                    NewApi(handler, auth).DownloadAsync("task", 901, destination));
+                    NewApi(fixture.Transport).DownloadAsync("task", 901, destination));
 
                 Assert.Contains("never overwrite", error.Message);
                 Assert.Equal(new byte[] { 7, 7, 7 }, await File.ReadAllBytesAsync(destination));
@@ -658,9 +640,9 @@ public sealed class WorkItemAttachmentDownloadTests
         }
     }
 
-    private static WorkItemAttachmentApi NewApi(FakeHttpMessageHandler handler, AuthClient auth, long maxBytes = 10 * 1024 * 1024)
+    private static WorkItemAttachmentApi NewApi(TaigaTransport transport, long maxBytes = 10 * 1024 * 1024)
         => new(
-            new TaigaTransport(new TestHttpClientFactory(handler), auth),
+            transport,
             Options.Create(new TaigaOptions { BaseUrl = TaigaTestClient.BaseUrl, MaxAttachmentBytes = maxBytes }));
 }
 

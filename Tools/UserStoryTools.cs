@@ -129,7 +129,7 @@ public sealed class UserStoryTools
             IncludeArchived = includeArchived
         }, cancellationToken);
         return includePageInfo
-            ? ToolResponseJson.SerializePage(result.Items, result.Page, result.Total, result.NextPage, result.HasMore)
+            ? ToolResponseJson.SerializePage(result)
             : ToolResponseJson.Serialize(result.Items);
     });
 
@@ -142,11 +142,6 @@ public sealed class UserStoryTools
     => await ToolErrors.RunAsync(async () =>
     {
         var result = await _userStories.ListUserStoryStatusesPageAsync(projectId, page, cancellationToken);
-        return ToolResponseJson.SerializePage(
-            result.Items,
-            result.Page,
-            result.Total,
-            result.NextPage,
-            result.HasMore);
+        return ToolResponseJson.SerializePage(result);
     });
 }

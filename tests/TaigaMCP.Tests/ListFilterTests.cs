@@ -15,10 +15,9 @@ public sealed class ListFilterTests
     public async Task ListProjects_DefaultOrExplicitMember_EncodesExactly(string? member, string query)
     {
         var handler = new FakeHttpMessageHandler().AddJsonRoute(HttpMethod.Get, "/api/v1/projects", "[{\"id\":123,\"slug\":\"demo\",\"name\":\"Demo\"}]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var tools = new ProjectTools(new ProjectApi(new TaigaTransport(new TestHttpClientFactory(handler), auth)));
+            var tools = new ProjectTools(new ProjectApi(fixture.Transport));
             var result = member is null ? await tools.ListProjects() : await tools.ListProjects(member);
             Assert.Equal(123, JsonSerializer.Deserialize<JsonElement>(result)[0].GetProperty("id").GetInt32());
             Assert.Equal(query, handler.Requests.Last().Uri.Query);
@@ -45,10 +44,9 @@ public sealed class ListFilterTests
                     .Select(status => new { id = status.GetProperty("id").GetInt32() + 10, status = status.GetProperty("id").GetInt32() });
                 return AuthenticationTests.Json(JsonSerializer.Serialize(selected));
             });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new UserStoryApi(fixture.Transport);
             var stories = await api.ListUserStoriesAsync(123, 2);
             Assert.Equal(new[] { "Done", "Archived" }, stories.Select(story => story.Status));
             Assert.DoesNotContain(stories, story => story.Status == "Terminado" || story.Status == "Guardado");
@@ -64,10 +62,9 @@ public sealed class ListFilterTests
             .AddJsonRoute(HttpMethod.Get, "/api/v1/issue-types", "[]")
             .AddJsonRoute(HttpMethod.Get, "/api/v1/priorities", "[]")
             .AddJsonRoute(HttpMethod.Get, "/api/v1/issues", "[{\"id\":42,\"project\":123,\"status\":1}]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var transport = new TaigaTransport(new TestHttpClientFactory(handler), auth);
+            var transport = fixture.Transport;
             var issues = await new IssueApi(transport, new IssueMetadataCache(transport)).ListIssuesAsync(123, 2);
             Assert.Equal("Abierto", Assert.Single(issues).Status);
             Assert.Equal("?project=123&page=2&status__is_closed=false", handler.Requests.Last().Uri.Query);

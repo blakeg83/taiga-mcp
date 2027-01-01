@@ -31,10 +31,9 @@ public sealed class UserStoryCreateTests
                 }
                 """,
                 HttpStatusCode.Created);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new UserStoryApi(fixture.Transport);
 
             var story = await api.CreateUserStoryAsync(12, "Allow saved searches");
 
@@ -62,10 +61,9 @@ public sealed class UserStoryCreateTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Post, "/api/v1/userstories", UserStoryCreateFixtures.CreatedStory, HttpStatusCode.Created);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new UserStoryApi(fixture.Transport);
             const string description = "  Acceptance: saved searches can be reopened.  ";
 
             var story = await api.CreateUserStoryAsync(
@@ -103,10 +101,9 @@ public sealed class UserStoryCreateTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Post, "/api/v1/userstories", UserStoryCreateFixtures.CreatedStory, HttpStatusCode.Created);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new UserStoryApi(fixture.Transport);
 
             await api.CreateUserStoryAsync(12, "Allow saved searches", description: "", tags: []);
 
@@ -130,10 +127,9 @@ public sealed class UserStoryCreateTests
         int? milestoneId)
     {
         var handler = new FakeHttpMessageHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new UserStoryApi(fixture.Transport);
 
             await Assert.ThrowsAsync<ArgumentException>(() => api.CreateUserStoryAsync(
                 projectId,
@@ -159,10 +155,9 @@ public sealed class UserStoryCreateTests
                 "/api/v1/userstories",
                 "{\"detail\":\"secret story data\"}",
                 statusCode);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new UserStoryApi(fixture.Transport);
 
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
                 api.CreateUserStoryAsync(12, "Allow saved searches"));
@@ -182,10 +177,9 @@ public sealed class UserStoryCreateTests
                 HttpMethod.Post,
                 "/api/v1/userstories",
                 new HttpRequestException("secret connection details"));
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new UserStoryApi(fixture.Transport);
 
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
                 api.CreateUserStoryAsync(12, "Allow saved searches"));
@@ -205,10 +199,9 @@ public sealed class UserStoryCreateTests
                 "/api/v1/userstories",
                 "{\"milestone\":[\"The milestone must belong to the same project\"]}",
                 HttpStatusCode.BadRequest);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new UserStoryApi(fixture.Transport);
 
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
                 api.CreateUserStoryAsync(12, "Allow saved searches", milestoneId: 55));
@@ -233,10 +226,9 @@ public sealed class UserStoryCreateTests
                 "/api/v1/userstories",
                 "{\"detail\":\"secret create body\"}",
                 statusCode);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var tools = new UserStoryTools(new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth)));
+            var tools = new UserStoryTools(new UserStoryApi(fixture.Transport));
 
             var exception = await Assert.ThrowsAsync<McpException>(() =>
                 tools.CreateUserStory(12, "Allow saved searches"));
@@ -253,10 +245,9 @@ public sealed class UserStoryCreateTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Post, "/api/v1/userstories", "{\"project\":12}", HttpStatusCode.Created);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var tools = new UserStoryTools(new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth)));
+            var tools = new UserStoryTools(new UserStoryApi(fixture.Transport));
 
             var exception = await Assert.ThrowsAsync<McpException>(() =>
                 tools.CreateUserStory(12, "Allow saved searches"));
@@ -275,11 +266,10 @@ public sealed class UserStoryCreateTests
                 "/api/v1/userstories",
                 """{"id":102,"version":4,"points":[]}""",
                 HttpStatusCode.Created);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                new UserStoryApi(new TaigaTransport(new TestHttpClientFactory(handler), auth))
+                new UserStoryApi(fixture.Transport)
                     .CreateUserStoryAsync(12, "Allow saved searches"));
 
             Assert.Contains("may already have applied", exception.Message);
@@ -287,5 +277,4 @@ public sealed class UserStoryCreateTests
             Assert.DoesNotContain("[]", exception.Message);
         }
     }
-
 }

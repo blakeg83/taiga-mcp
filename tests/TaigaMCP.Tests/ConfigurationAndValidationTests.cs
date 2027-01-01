@@ -299,10 +299,9 @@ public sealed class InputValidationTests
     public async Task InvalidArguments_RejectBeforeAnyHttp(string scenario)
     {
         var handler = new FakeHttpMessageHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var transport = new TaigaTransport(new TestHttpClientFactory(handler), auth);
+            var transport = fixture.Transport;
             var issues = new IssueApi(transport, new IssueMetadataCache(transport));
             var projects = new ProjectApi(transport);
             var stories = new UserStoryApi(transport);

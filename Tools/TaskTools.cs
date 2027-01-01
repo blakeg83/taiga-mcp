@@ -112,12 +112,7 @@ public sealed class TaskTools
             IncludeClosed = includeClosed
         }, cancellationToken);
 
-        return ToolResponseJson.SerializePage(
-            result.Items,
-            result.Page,
-            result.Total,
-            result.NextPage,
-            result.HasMore);
+        return ToolResponseJson.SerializePage(result);
     });
 
     [McpServerTool(Name = "list_task_statuses")]
@@ -129,11 +124,6 @@ public sealed class TaskTools
     => await ToolErrors.RunAsync(async () =>
     {
         var result = await _tasks.ListTaskStatusesPageAsync(projectId, page, cancellationToken);
-        return ToolResponseJson.SerializePage(
-            result.Items,
-            result.Page,
-            result.Total,
-            result.NextPage,
-            result.HasMore);
+        return ToolResponseJson.SerializePage(result);
     });
 }

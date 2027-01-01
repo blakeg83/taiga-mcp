@@ -122,7 +122,7 @@ public sealed class TaskApi
         if (version < 0) throw new ArgumentException("version must be nonnegative.");
         if (subject is not null) InputValidation.Required(subject, nameof(subject));
 
-        var clearAssignedTo = ValidateClearFields(clearFields, assigned_to);
+        var clearAssignedTo = InputValidation.ClearFields(clearFields, assigned_to).ClearAssignedTo;
         if (subject is null && description is null && status is null && assigned_to is null &&
             tags is null && isBlocked is null && blockedNote is null && !clearAssignedTo &&
             string.IsNullOrWhiteSpace(comment))
@@ -199,7 +199,7 @@ public sealed class TaskApi
         CancellationToken cancellationToken = default)
         => (await ListTaskStatusesPageAsync(projectId, page, cancellationToken)).Items;
 
-    internal async Task<TaskStatusListPage> ListTaskStatusesPageAsync(
+    internal async Task<TaigaPage<TaskStatusDto>> ListTaskStatusesPageAsync(
         int projectId,
         int page = 1,
         CancellationToken cancellationToken = default)
@@ -226,10 +226,10 @@ public sealed class TaskApi
         }
 
         var pageInfo = TaigaPagination.Parse(response.Headers, response.RequestUri);
-        return new TaskStatusListPage(items, page, pageInfo.Total, pageInfo.NextPage, pageInfo.HasMore);
+        return new TaigaPage<TaskStatusDto>(items, page, pageInfo.Total, pageInfo.NextPage, pageInfo.HasMore);
     }
 
-    internal async Task<TaskListPage> ListTasksPageAsync(
+    internal async Task<TaigaPage<TaskDto>> ListTasksPageAsync(
         int projectId,
         TaskListOptions options,
         CancellationToken cancellationToken = default)
@@ -251,7 +251,7 @@ public sealed class TaskApi
             items.Add(MapTask(task));
 
         var pageInfo = TaigaPagination.Parse(response.Headers, response.RequestUri);
-        return new TaskListPage(
+        return new TaigaPage<TaskDto>(
             items,
             options.Page,
             pageInfo.Total,
@@ -271,101 +271,22 @@ public sealed class TaskApi
             (options.AssignedTo, nameof(options.AssignedTo)));
     }
 
-    private static bool ValidateClearFields(string[]? clearFields, int? assignedTo)
-    {
-        if (clearFields is null) return false;
-
-        var clearAssignedTo = false;
-        foreach (var field in clearFields)
-        {
-            if (!string.Equals(field, "assigned_to", StringComparison.Ordinal))
-                throw new ArgumentException($"clearFields contains unsupported field '{field}'.");
-
-            clearAssignedTo = true;
-        }
-
-        if (clearAssignedTo && assignedTo.HasValue)
-            throw new ArgumentException("assigned_to cannot be set and cleared in the same update.");
-
-        return clearAssignedTo;
-    }
-
     private static TaskStatusDto MapTaskStatus(JsonElement status)
     {
         if (status.ValueKind != JsonValueKind.Object)
             throw new TaigaRequestException("Taiga returned invalid task status data.");
 
+        var fields = new StatusFields(status, "task");
         return new TaskStatusDto
         {
-            Id = ReadTaskStatusRequiredPositiveInt(status, "id"),
-            Project = ReadTaskStatusOptionalPositiveInt(status, "project"),
-            Name = ReadTaskStatusOptionalString(status, "name"),
-            Slug = ReadTaskStatusOptionalString(status, "slug"),
-            Order = ReadTaskStatusOptionalInt(status, "order"),
-            Color = ReadTaskStatusOptionalString(status, "color"),
-            IsClosed = ReadTaskStatusOptionalBoolean(status, "is_closed")
+            Id = fields.Id,
+            Project = fields.Project,
+            Name = fields.Name,
+            Slug = fields.Slug,
+            Order = fields.Order,
+            Color = fields.Color,
+            IsClosed = fields.IsClosed
         };
-    }
-
-    private static int ReadTaskStatusRequiredPositiveInt(JsonElement status, string propertyName)
-    {
-        if (!status.TryGetProperty(propertyName, out var value) ||
-            value.ValueKind != JsonValueKind.Number ||
-            !value.TryGetInt32(out var number) ||
-            number <= 0)
-            throw new TaigaRequestException($"Taiga returned invalid task status {propertyName} data.");
-
-        return number;
-    }
-
-    private static int? ReadTaskStatusOptionalPositiveInt(JsonElement status, string propertyName)
-    {
-        if (!status.TryGetProperty(propertyName, out var value) ||
-            value.ValueKind == JsonValueKind.Null)
-            return null;
-
-        if (value.ValueKind != JsonValueKind.Number ||
-            !value.TryGetInt32(out var number) ||
-            number <= 0)
-            throw new TaigaRequestException($"Taiga returned invalid task status {propertyName} data.");
-
-        return number;
-    }
-
-    private static int? ReadTaskStatusOptionalInt(JsonElement status, string propertyName)
-    {
-        if (!status.TryGetProperty(propertyName, out var value) ||
-            value.ValueKind == JsonValueKind.Null)
-            return null;
-
-        if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out var number))
-            throw new TaigaRequestException($"Taiga returned invalid task status {propertyName} data.");
-
-        return number;
-    }
-
-    private static string? ReadTaskStatusOptionalString(JsonElement status, string propertyName)
-    {
-        if (!status.TryGetProperty(propertyName, out var value) ||
-            value.ValueKind == JsonValueKind.Null)
-            return null;
-
-        if (value.ValueKind != JsonValueKind.String)
-            throw new TaigaRequestException($"Taiga returned invalid task status {propertyName} data.");
-
-        return value.GetString();
-    }
-
-    private static bool? ReadTaskStatusOptionalBoolean(JsonElement status, string propertyName)
-    {
-        if (!status.TryGetProperty(propertyName, out var value) ||
-            value.ValueKind == JsonValueKind.Null)
-            return null;
-
-        if (value.ValueKind is not JsonValueKind.True and not JsonValueKind.False)
-            throw new TaigaRequestException($"Taiga returned invalid task status {propertyName} data.");
-
-        return value.GetBoolean();
     }
 
     private static TaskDto MapTask(JsonElement task)
@@ -400,11 +321,11 @@ public sealed class TaskApi
             Project = ReadRequiredPositiveInt(task, "project"),
             Subject = ReadDetailOptionalString(task, "subject"),
             Description = ReadDetailOptionalString(task, "description"),
-            StatusId = ReadDetailOptionalPositiveInt(task, "status"),
+            StatusId = ReadOptionalPositiveInt(task, "status"),
             Status = ReadStatusName(task),
-            AssignedTo = ReadDetailOptionalPositiveInt(task, "assigned_to"),
-            UserStory = ReadDetailOptionalPositiveInt(task, "user_story"),
-            Milestone = ReadDetailOptionalPositiveInt(task, "milestone"),
+            AssignedTo = ReadOptionalPositiveInt(task, "assigned_to"),
+            UserStory = ReadOptionalPositiveInt(task, "user_story"),
+            Milestone = ReadOptionalPositiveInt(task, "milestone"),
             Tags = ReadTags(task),
             Modified = ReadDetailOptionalString(task, "modified_date"),
             DueDate = ReadDetailOptionalString(task, "due_date"),
@@ -431,20 +352,6 @@ public sealed class TaskApi
             !version.TryGetInt32(out var number) ||
             number < 0)
             throw new TaigaRequestException("Taiga returned invalid task version data.");
-    }
-
-    private static int? ReadDetailOptionalPositiveInt(JsonElement task, string propertyName)
-    {
-        if (!task.TryGetProperty(propertyName, out var value) ||
-            value.ValueKind == JsonValueKind.Null)
-            return null;
-
-        if (value.ValueKind != JsonValueKind.Number ||
-            !value.TryGetInt32(out var number) ||
-            number <= 0)
-            throw new TaigaRequestException($"Taiga returned invalid task {propertyName} data.");
-
-        return number;
     }
 
     private static string? ReadDetailOptionalString(JsonElement task, string propertyName)

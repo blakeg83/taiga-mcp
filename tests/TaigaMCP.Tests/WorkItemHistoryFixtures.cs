@@ -2,6 +2,18 @@ namespace TaigaMCP.Tests;
 
 internal static class WorkItemHistoryFixtures
 {
+    public const string VisibilityPage = """
+        [
+          {"id":"date","type":1,"created_at":"t1","delete_comment_date":"t2","comment":"secret date"},
+          {"id":"visible","type":1,"created_at":"t2","is_hidden":false,"comment":"  **Markdown**  ","user":{"name":"Example"}},
+          {"id":"actor","type":1,"created_at":"t3","delete_comment_user":{"pk":9},"comment":"secret actor"},
+          {"id":"hidden","type":1,"created_at":"t4","is_hidden":true,"comment":"secret hidden"},
+          {"id":"malformed","type":1,"created_at":"t5","is_hidden":"false","comment":"secret malformed"},
+          {"id":"blank","type":1,"created_at":"t6","comment":"   "},
+          {"id":"last","type":1,"created_at":"t7","delete_comment_date":null,"delete_comment_user":null,"comment":"Last"}
+        ]
+        """;
+
     public const string FullHistoryPage = """
         [
           {

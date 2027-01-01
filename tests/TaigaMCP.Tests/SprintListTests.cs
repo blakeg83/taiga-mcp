@@ -19,10 +19,9 @@ public sealed class SprintListTests
                 ["Taiga-Info-Total-Opened-Milestones"] = "4",
                 ["Taiga-Info-Total-Closed-Milestones"] = "3"
             });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var page = await NewApi(handler, auth).ListSprintsPageAsync(12, page: 2);
+            var page = await new SprintApi(fixture.Transport).ListSprintsPageAsync(12, page: 2);
 
             Assert.Equal(2, page.Items.Count);
             Assert.Equal(2, page.Page);
@@ -52,10 +51,9 @@ public sealed class SprintListTests
     public async Task ListSprintsPage_ClosedFilterDistinguishesOmissionFalseAndTrue()
     {
         var handler = SprintRoutes("[]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = NewApi(handler, auth);
+            var api = new SprintApi(fixture.Transport);
             await api.ListSprintsPageAsync(12, page: 1, closed: null);
             await api.ListSprintsPageAsync(12, page: 2, closed: false);
             await api.ListSprintsPageAsync(12, page: 3, closed: true);
@@ -71,10 +69,9 @@ public sealed class SprintListTests
     public async Task ListSprintsPage_PreservesOptionalIgnoredNullsAndDateOnlyValues()
     {
         var handler = SprintRoutes(SprintListFixtures.OpenWithNullOptionalExtras);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var sprint = Assert.Single(await NewApi(handler, auth).ListSprintsAsync(12));
+            var sprint = Assert.Single(await new SprintApi(fixture.Transport).ListSprintsAsync(12));
 
             Assert.Equal("2026-10-01", sprint.EstimatedStart);
             Assert.Equal("2026-10-14", sprint.EstimatedFinish);
@@ -92,10 +89,9 @@ public sealed class SprintListTests
     public async Task ListSprintsPage_RejectsNonpositiveProjectAndPageBeforeHttp(int projectId, int page)
     {
         var handler = SprintRoutes("[]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            await Assert.ThrowsAsync<ArgumentException>(() => NewApi(handler, auth).ListSprintsPageAsync(projectId, page));
+            await Assert.ThrowsAsync<ArgumentException>(() => new SprintApi(fixture.Transport).ListSprintsPageAsync(projectId, page));
             Assert.Empty(handler.Requests);
         }
     }
@@ -104,18 +100,16 @@ public sealed class SprintListTests
     public async Task ListSprintsPage_RejectsMismatchedProjectAndMalformedDates()
     {
         var mismatched = SprintRoutes("""[{"id":301,"project":99,"name":"Sprint","slug":"sprint","estimated_start":"2026-09-01","estimated_finish":"2026-09-14","closed":false}]""");
-        var (mismatchedHttp, mismatchedAuth) = TaigaTestClient.Create(mismatched);
-        using (mismatchedHttp)
+        using (var fixture = TaigaTestClient.Create(mismatched))
         {
-            var error = await Assert.ThrowsAsync<TaigaRequestException>(() => NewApi(mismatched, mismatchedAuth).ListSprintsPageAsync(12));
+            var error = await Assert.ThrowsAsync<TaigaRequestException>(() => new SprintApi(fixture.Transport).ListSprintsPageAsync(12));
             Assert.Contains("different project", error.Message);
         }
 
         var malformed = SprintRoutes("""[{"id":301,"project":12,"name":"Sprint","slug":"sprint","estimated_start":"2026-9-1","estimated_finish":"2026-09-14","closed":false}]""");
-        var (malformedHttp, malformedAuth) = TaigaTestClient.Create(malformed);
-        using (malformedHttp)
+        using (var fixture = TaigaTestClient.Create(malformed))
         {
-            var error = await Assert.ThrowsAsync<TaigaRequestException>(() => NewApi(malformed, malformedAuth).ListSprintsPageAsync(12));
+            var error = await Assert.ThrowsAsync<TaigaRequestException>(() => new SprintApi(fixture.Transport).ListSprintsPageAsync(12));
             Assert.Contains("estimated_start", error.Message);
         }
     }
@@ -127,10 +121,9 @@ public sealed class SprintListTests
     public async Task ListSprintsPage_RejectsMalformedIdentity(string sprintJson, string propertyName)
     {
         var handler = SprintRoutes($"[{sprintJson}]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var error = await Assert.ThrowsAsync<TaigaRequestException>(() => NewApi(handler, auth).ListSprintsPageAsync(12));
+            var error = await Assert.ThrowsAsync<TaigaRequestException>(() => new SprintApi(fixture.Transport).ListSprintsPageAsync(12));
             Assert.Contains(propertyName, error.Message);
         }
     }
@@ -139,10 +132,9 @@ public sealed class SprintListTests
     public async Task ListSprintsPage_RejectsMalformedListResponse()
     {
         var handler = SprintRoutes("{\"not\":\"an array\"}");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var error = await Assert.ThrowsAsync<TaigaRequestException>(() => NewApi(handler, auth).ListSprintsPageAsync(12));
+            var error = await Assert.ThrowsAsync<TaigaRequestException>(() => new SprintApi(fixture.Transport).ListSprintsPageAsync(12));
             Assert.Contains("invalid sprint list", error.Message);
         }
     }
@@ -158,10 +150,9 @@ public sealed class SprintListTests
                 ["x-pagination-count"] = "not-a-number",
                 ["x-pagination-next"] = "https://evil.example/milestones?page=8"
             });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var page = await NewApi(handler, auth).ListSprintsPageAsync(12, page: 4);
+            var page = await new SprintApi(fixture.Transport).ListSprintsPageAsync(12, page: 4);
             Assert.Empty(page.Items);
             Assert.Null(page.Total);
             Assert.Null(page.NextPage);
@@ -173,12 +164,11 @@ public sealed class SprintListTests
     public async Task ListSprintsPage_HonorsPreCancellation()
     {
         var handler = SprintRoutes("[]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             using var cancellation = new CancellationTokenSource();
             cancellation.Cancel();
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => NewApi(handler, auth).ListSprintsPageAsync(12, cancellationToken: cancellation.Token));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new SprintApi(fixture.Transport).ListSprintsPageAsync(12, cancellationToken: cancellation.Token));
             Assert.Empty(handler.Requests);
         }
     }
@@ -194,18 +184,14 @@ public sealed class SprintListTests
                 "/api/v1/milestones",
                 "{\"detail\":\"secret sprint credentials\"}",
                 statusCode);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var error = await Assert.ThrowsAsync<TaigaRequestException>(() => NewApi(handler, auth).ListSprintsPageAsync(12));
+            var error = await Assert.ThrowsAsync<TaigaRequestException>(() => new SprintApi(fixture.Transport).ListSprintsPageAsync(12));
             Assert.Contains(((int)statusCode).ToString(), error.Message);
             Assert.Contains(category, error.Message);
             Assert.DoesNotContain("secret sprint credentials", error.Message);
         }
     }
-
-    private static SprintApi NewApi(FakeHttpMessageHandler handler, AuthClient auth)
-        => new(new TaigaTransport(new TestHttpClientFactory(handler), auth));
 
     private static FakeHttpMessageHandler SprintRoutes(
         string json,

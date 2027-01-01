@@ -22,10 +22,9 @@ public sealed class ProjectEstimationMetadataTests
                     ["x-pagination-count"] = "4",
                     ["x-pagination-next"] = "/api/v1/points?project=123&page=3"
                 });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = NewApi(handler, auth);
+            var api = new ProjectApi(fixture.Transport);
 
             var page = await api.ListPointsPageAsync(123, 2);
             var points = page.Items;
@@ -73,10 +72,9 @@ public sealed class ProjectEstimationMetadataTests
                     ["x-pagination-count"] = "4",
                     ["x-pagination-next"] = "/api/v1/roles?project=123&page=3"
                 });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = NewApi(handler, auth);
+            var api = new ProjectApi(fixture.Transport);
 
             var page = await api.ListProjectRolesPageAsync(123, 2);
             var roles = page.Items;
@@ -119,10 +117,9 @@ public sealed class ProjectEstimationMetadataTests
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, "/api/v1/roles",
                 "[{\"id\":7,\"name\":\"Developer\",\"computable\":true" + permissionsField + "}]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var json = JsonSerializer.Deserialize<JsonElement>(await new ProjectTools(NewApi(handler, auth)).ListProjectRoles(123));
+            var json = JsonSerializer.Deserialize<JsonElement>(await new ProjectTools(new ProjectApi(fixture.Transport)).ListProjectRoles(123));
             var role = json.GetProperty("items")[0];
             if (permissionsField.Length == 0 || permissionsField.Contains("null"))
             {
@@ -152,10 +149,9 @@ public sealed class ProjectEstimationMetadataTests
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, "/api/v1/roles",
                 "[{\"id\":7,\"name\":\"Developer\",\"computable\":true,\"permissions\":" + permissions + "}]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var exception = await Assert.ThrowsAsync<TaigaRequestException>(() => NewApi(handler, auth).ListProjectRolesAsync(123));
+            var exception = await Assert.ThrowsAsync<TaigaRequestException>(() => new ProjectApi(fixture.Transport).ListProjectRolesAsync(123));
             Assert.Equal("Taiga returned invalid project role permissions data.", exception.Message);
         }
     }
@@ -166,10 +162,9 @@ public sealed class ProjectEstimationMetadataTests
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, "/api/v1/points", "[]")
             .AddJsonRoute(HttpMethod.Get, "/api/v1/roles", "[]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = NewApi(handler, auth);
+            var api = new ProjectApi(fixture.Transport);
 
             Assert.Empty(await api.ListPointsAsync(123));
             Assert.Empty(await api.ListProjectRolesAsync(123));
@@ -184,10 +179,9 @@ public sealed class ProjectEstimationMetadataTests
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, "/api/v1/points", "[]")
             .AddJsonRoute(HttpMethod.Get, "/api/v1/roles", "[]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = NewApi(handler, auth);
+            var api = new ProjectApi(fixture.Transport);
 
             await Assert.ThrowsAsync<ArgumentException>(() => api.ListPointsAsync(projectId));
             await Assert.ThrowsAsync<ArgumentException>(() => api.ListProjectRolesAsync(projectId));
@@ -203,10 +197,9 @@ public sealed class ProjectEstimationMetadataTests
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, "/api/v1/points", "[]")
             .AddJsonRoute(HttpMethod.Get, "/api/v1/roles", "[]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = NewApi(handler, auth);
+            var api = new ProjectApi(fixture.Transport);
 
             await Assert.ThrowsAsync<ArgumentException>(() => api.ListPointsPageAsync(123, page));
             await Assert.ThrowsAsync<ArgumentException>(() => api.ListProjectRolesPageAsync(123, page));
@@ -224,10 +217,9 @@ public sealed class ProjectEstimationMetadataTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, "/api/v1/points", json);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var exception = await Assert.ThrowsAsync<TaigaRequestException>(() => NewApi(handler, auth).ListPointsAsync(123));
+            var exception = await Assert.ThrowsAsync<TaigaRequestException>(() => new ProjectApi(fixture.Transport).ListPointsAsync(123));
             Assert.Contains(expectedMessage, exception.Message, StringComparison.OrdinalIgnoreCase);
         }
     }
@@ -237,19 +229,17 @@ public sealed class ProjectEstimationMetadataTests
     {
         var malformed = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, "/api/v1/roles", "[{\"id\":7,\"project\":123,\"name\":\"Developer\",\"computable\":\"yes\"}]");
-        var (malformedHttp, malformedAuth) = TaigaTestClient.Create(malformed);
-        using (malformedHttp)
+        using (var fixture = TaigaTestClient.Create(malformed))
         {
-            var exception = await Assert.ThrowsAsync<TaigaRequestException>(() => NewApi(malformed, malformedAuth).ListProjectRolesAsync(123));
+            var exception = await Assert.ThrowsAsync<TaigaRequestException>(() => new ProjectApi(fixture.Transport).ListProjectRolesAsync(123));
             Assert.Contains("project role computable", exception.Message);
         }
 
         var wrongProject = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, "/api/v1/roles", "[{\"id\":7,\"project\":999,\"name\":\"Developer\",\"computable\":true}]");
-        var (wrongProjectHttp, wrongProjectAuth) = TaigaTestClient.Create(wrongProject);
-        using (wrongProjectHttp)
+        using (var fixture = TaigaTestClient.Create(wrongProject))
         {
-            var exception = await Assert.ThrowsAsync<TaigaRequestException>(() => NewApi(wrongProject, wrongProjectAuth).ListProjectRolesAsync(123));
+            var exception = await Assert.ThrowsAsync<TaigaRequestException>(() => new ProjectApi(fixture.Transport).ListProjectRolesAsync(123));
             Assert.Contains("different project", exception.Message);
         }
     }
@@ -261,16 +251,12 @@ public sealed class ProjectEstimationMetadataTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, "/api/v1/roles", "{\"detail\":\"secret role data\"}", statusCode);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var exception = await Assert.ThrowsAsync<TaigaRequestException>(() => NewApi(handler, auth).ListProjectRolesAsync(123));
+            var exception = await Assert.ThrowsAsync<TaigaRequestException>(() => new ProjectApi(fixture.Transport).ListProjectRolesAsync(123));
             Assert.Contains(((int)statusCode).ToString(), exception.Message);
             Assert.Contains(category, exception.Message);
             Assert.DoesNotContain("secret role data", exception.Message);
         }
     }
-
-    private static ProjectApi NewApi(FakeHttpMessageHandler handler, AuthClient auth)
-        => new(new TaigaTransport(new TestHttpClientFactory(handler), auth));
 }

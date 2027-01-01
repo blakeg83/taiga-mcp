@@ -25,11 +25,10 @@ public sealed class TransportTests
             contents.Add(content);
             return new HttpResponseMessage((HttpStatusCode)status) { Content = content };
         }).AddJsonRoute(HttpMethod.Post, "/api/v1/auth/refresh", "{}", HttpStatusCode.Forbidden);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         using (var request = new HttpRequestMessage(HttpMethod.Get, "test"))
         {
-            var error = await Assert.ThrowsAsync<TaigaRequestException>(() => new TaigaTransport(new TestHttpClientFactory(handler), auth).ReadAsync(request));
+            var error = await Assert.ThrowsAsync<TaigaRequestException>(() => fixture.Transport.ReadAsync(request));
             Assert.Equal((HttpStatusCode)status, error.StatusCode);
             Assert.Contains("version: rejected", error.Message);
             Assert.DoesNotContain("secret", error.Message);
@@ -48,10 +47,9 @@ public sealed class TransportTests
         var content = new TrackingContent("{\"id\":42}");
         var handler = new FakeHttpMessageHandler().AddRoute(new HttpMethod(method), "/api/v1/test",
             _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         using (var request = new HttpRequestMessage(new HttpMethod(method), "test"))
-        using (var doc = await new TaigaTransport(new TestHttpClientFactory(handler), auth).ReadAsync(request))
+        using (var doc = await fixture.Transport.ReadAsync(request))
         {
             Assert.True(content.Disposed);
             Assert.Equal(42, doc.RootElement.GetProperty("id").GetInt32());
@@ -67,13 +65,54 @@ public sealed class TransportTests
         var content = new TrackingContent("not json");
         var handler = new FakeHttpMessageHandler().AddRoute(new HttpMethod(method), "/api/v1/test",
             _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         using (var request = new HttpRequestMessage(new HttpMethod(method), "test"))
         {
-            var error = await Assert.ThrowsAsync<TaigaRequestException>(() => new TaigaTransport(new TestHttpClientFactory(handler), auth).ReadAsync(request));
+            var error = await Assert.ThrowsAsync<TaigaRequestException>(() => fixture.Transport.ReadAsync(request));
             Assert.Contains(message, error.Message);
             Assert.True(content.Disposed);
+        }
+    }
+
+    [Theory]
+    [InlineData("GET", false)]
+    [InlineData("POST", true)]
+    [InlineData("PATCH", true)]
+    public async Task ReadAsync_TimeoutOnlyWarnsForWrites(string method, bool write)
+    {
+        var verb = new HttpMethod(method);
+        var handler = new FakeHttpMessageHandler().AddExceptionRoute(verb, "/api/v1/test",
+            new TaskCanceledException("secret", new TimeoutException("secret timeout")));
+        using (var fixture = TaigaTestClient.Create(handler))
+        using (var request = new HttpRequestMessage(verb, "test"))
+        {
+            var transport = fixture.Transport;
+            var error = await Assert.ThrowsAsync<TaigaRequestException>(() => transport.ReadAsync(request));
+            Assert.Equal(write
+                ? "Taiga request timed out; the write may already have applied. Read the entity before retrying."
+                : "Taiga request timed out.", error.Message);
+            Assert.Equal(["POST /api/v1/auth", $"{method} /api/v1/test"],
+                handler.Requests.Select(r => $"{r.Method} {r.Uri.PathAndQuery}"));
+        }
+    }
+
+    [Fact]
+    public async Task ReadAsync_CallerCancellationTakesPrecedenceOverTimeout()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var handler = new FakeHttpMessageHandler().AddRoute(HttpMethod.Get, "/api/v1/test", _ =>
+        {
+            cancellation.Cancel();
+            throw new TaskCanceledException("cancelled", new TimeoutException(), cancellation.Token);
+        });
+        using (var fixture = TaigaTestClient.Create(handler))
+        using (var request = new HttpRequestMessage(HttpMethod.Get, "test"))
+        {
+            var transport = fixture.Transport;
+            var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                transport.ReadAsync(request, cancellation.Token));
+            Assert.Equal(cancellation.Token, error.CancellationToken);
+            Assert.Equal(2, handler.Requests.Count);
         }
     }
 
@@ -81,13 +120,12 @@ public sealed class TransportTests
     public async Task ReadAsync_Cancelled_DoesNotBecomeUpstreamError()
     {
         var handler = new FakeHttpMessageHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         using (var request = new HttpRequestMessage(HttpMethod.Get, "test"))
         using (var cancellation = new CancellationTokenSource())
         {
             cancellation.Cancel();
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new TaigaTransport(new TestHttpClientFactory(handler), auth).ReadAsync(request, cancellation.Token));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => fixture.Transport.ReadAsync(request, cancellation.Token));
             Assert.Empty(handler.Requests);
         }
     }
@@ -96,15 +134,15 @@ public sealed class TransportTests
     public async Task UpdateIssueAsync_EnrichmentFails_ReportsAppliedWriteWithoutRetry()
     {
         var handler = new FakeHttpMessageHandler()
-            .AddJsonRoute(HttpMethod.Patch, "/api/v1/issues/42", "{\"id\":42,\"project\":123}")
+            .AddJsonRoute(HttpMethod.Patch, "/api/v1/issues/42", """{"id":42,"project":123,"version":4}""")
             .AddJsonRoute(HttpMethod.Get, "/api/v1/issue-statuses", "{}", HttpStatusCode.Forbidden);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var transport = new TaigaTransport(new TestHttpClientFactory(handler), auth);
+            var transport = fixture.Transport;
             var api = new IssueApi(transport, new IssueMetadataCache(transport));
             var error = await Assert.ThrowsAsync<TaigaRequestException>(() => api.UpdateIssueAsync(42, 3, subject: "Change"));
             Assert.Contains("may already have applied", error.Message);
+            Assert.Equal("/api/v1/issue-statuses?project=123", Assert.Single(handler.Requests, r => r.Method == HttpMethod.Get).Uri.PathAndQuery);
             Assert.Single(handler.Requests, request => request.Method == HttpMethod.Patch);
         }
     }
@@ -115,11 +153,10 @@ public sealed class TransportTests
         var stream = new ObservedStream(new byte[20000]);
         var handler = new FakeHttpMessageHandler().AddRoute(HttpMethod.Get, "/api/v1/test", _ =>
             new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StreamContent(stream) });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         using (var request = new HttpRequestMessage(HttpMethod.Get, "test"))
         {
-            var error = await Assert.ThrowsAsync<TaigaRequestException>(() => new TaigaTransport(new TestHttpClientFactory(handler), auth).ReadAsync(request));
+            var error = await Assert.ThrowsAsync<TaigaRequestException>(() => fixture.Transport.ReadAsync(request));
             Assert.Equal(HttpStatusCode.BadRequest, error.StatusCode);
             Assert.Equal(4096, stream.BytesRead);
             Assert.True(stream.Disposed);
@@ -144,11 +181,10 @@ public sealed class TransportTests
         });
         var handler = new FakeHttpMessageHandler().AddRoute(HttpMethod.Patch, "/api/v1/test", _ =>
             new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(stream) });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         using (var request = new HttpRequestMessage(HttpMethod.Patch, "test"))
         {
-            var transport = new TaigaTransport(new TestHttpClientFactory(handler), auth);
+            var transport = fixture.Transport;
             var error = cancel
                 ? await Assert.ThrowsAnyAsync<OperationCanceledException>(() => transport.ReadAsync(request, cancellation.Token))
                 : (Exception)await Assert.ThrowsAsync<TaigaRequestException>(() => transport.ReadAsync(request));
@@ -164,11 +200,10 @@ public sealed class TransportTests
         var content = new TrackingContent("not JSON");
         var handler = new FakeHttpMessageHandler().AddRoute(HttpMethod.Delete, "/api/v1/test", _ =>
             new HttpResponseMessage(HttpStatusCode.NoContent) { Content = content });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         using (var request = new HttpRequestMessage(HttpMethod.Delete, "test"))
         {
-            await new TaigaTransport(new TestHttpClientFactory(handler), auth).SendNoContentAsync(request);
+            await fixture.Transport.SendNoContentAsync(request);
 
             Assert.True(content.Disposed);
             Assert.Single(handler.Requests, item => item.Method == HttpMethod.Delete);
@@ -185,12 +220,11 @@ public sealed class TransportTests
         var content = new TrackingContent("{\"detail\":\"secret synthetic error\"}");
         var handler = new FakeHttpMessageHandler().AddRoute(HttpMethod.Delete, "/api/v1/test", _ =>
             new HttpResponseMessage(statusCode) { Content = content });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         using (var request = new HttpRequestMessage(HttpMethod.Delete, "test"))
         {
             var error = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                new TaigaTransport(new TestHttpClientFactory(handler), auth).SendNoContentAsync(request));
+                fixture.Transport.SendNoContentAsync(request));
 
             Assert.Equal(statusCode, error.StatusCode);
             Assert.Contains(category, error.Message);
@@ -205,12 +239,11 @@ public sealed class TransportTests
         var content = new TrackingContent("{\"removed\":true}");
         var handler = new FakeHttpMessageHandler().AddRoute(HttpMethod.Delete, "/api/v1/test", _ =>
             new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         using (var request = new HttpRequestMessage(HttpMethod.Delete, "test"))
         {
             var error = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                new TaigaTransport(new TestHttpClientFactory(handler), auth).SendNoContentAsync(request));
+                fixture.Transport.SendNoContentAsync(request));
 
             Assert.Equal(HttpStatusCode.OK, error.StatusCode);
             Assert.Contains("unexpected HTTP 200", error.Message);
@@ -234,11 +267,10 @@ public sealed class TransportTests
                     : new HttpResponseMessage(HttpStatusCode.NoContent) { Content = success };
             })
             .AddJsonRoute(HttpMethod.Post, "/api/v1/auth/refresh", "{\"auth_token\":\"replayed-token\",\"refresh\":\"next-refresh\"}");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         using (var request = new HttpRequestMessage(HttpMethod.Delete, "test"))
         {
-            await new TaigaTransport(new TestHttpClientFactory(handler), auth).SendNoContentAsync(request);
+            await fixture.Transport.SendNoContentAsync(request);
 
             Assert.Equal(2, attempts);
             Assert.True(unauthorized.Disposed);
@@ -261,12 +293,11 @@ public sealed class TransportTests
                 return new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = content };
             })
             .AddJsonRoute(HttpMethod.Post, "/api/v1/auth/refresh", "{\"auth_token\":\"replayed-token\",\"refresh\":\"next-refresh\"}");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         using (var request = new HttpRequestMessage(HttpMethod.Delete, "test"))
         {
             var error = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                new TaigaTransport(new TestHttpClientFactory(handler), auth).SendNoContentAsync(request));
+                fixture.Transport.SendNoContentAsync(request));
 
             Assert.Equal(HttpStatusCode.Unauthorized, error.StatusCode);
             Assert.Equal(2, attempts);
@@ -280,12 +311,11 @@ public sealed class TransportTests
     {
         var handler = new FakeHttpMessageHandler().AddRoute(HttpMethod.Delete, "/api/v1/test", _ =>
             throw new OperationCanceledException());
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         using (var request = new HttpRequestMessage(HttpMethod.Delete, "test"))
         {
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-                new TaigaTransport(new TestHttpClientFactory(handler), auth).SendNoContentAsync(request));
+                fixture.Transport.SendNoContentAsync(request));
         }
     }
 
@@ -294,12 +324,11 @@ public sealed class TransportTests
     {
         var handler = new FakeHttpMessageHandler()
             .AddExceptionRoute(HttpMethod.Delete, "/api/v1/test", new IOException("secret transport details"));
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         using (var request = new HttpRequestMessage(HttpMethod.Delete, "test"))
         {
             var error = await Assert.ThrowsAsync<TaigaRequestException>(() =>
-                new TaigaTransport(new TestHttpClientFactory(handler), auth).SendNoContentAsync(request));
+                fixture.Transport.SendNoContentAsync(request));
 
             Assert.Contains("may already have applied", error.Message);
             Assert.DoesNotContain("secret transport details", error.Message);

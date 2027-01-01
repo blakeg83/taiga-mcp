@@ -16,10 +16,9 @@ public sealed class UserStoryEstimateTests
             """
             {"id":102,"ref":18,"project":123,"subject":"Estimated story","status":7,"status_extra_info":{"name":"Ready"},"points":{"7":22,"8":21},"total_points":5.5,"version":8}
             """);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var story = await NewApi(handler, auth).SetUserStoryEstimatesAsync(
+            var story = await new UserStoryApi(fixture.Transport).SetUserStoryEstimatesAsync(
                 102,
                 version: 7,
                 [new UserStoryEstimateEntry { RoleId = 7, PointId = 22 }]);
@@ -47,10 +46,9 @@ public sealed class UserStoryEstimateTests
             """
             {"id":102,"ref":18,"project":123,"subject":"Estimated story","status":7,"status_extra_info":{"name":"Ready"},"points":{"7":21,"8":22},"total_points":null,"version":8}
             """);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var story = await NewApi(handler, auth).SetUserStoryEstimatesAsync(
+            var story = await new UserStoryApi(fixture.Transport).SetUserStoryEstimatesAsync(
                 102,
                 version: 7,
                 [
@@ -79,8 +77,7 @@ public sealed class UserStoryEstimateTests
         int pointId)
     {
         var handler = new FakeHttpMessageHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
             var entry = new UserStoryEstimateEntry
             {
@@ -88,7 +85,7 @@ public sealed class UserStoryEstimateTests
                 PointId = pointId
             };
 
-            await Assert.ThrowsAsync<ArgumentException>(() => NewApi(handler, auth).SetUserStoryEstimatesAsync(
+            await Assert.ThrowsAsync<ArgumentException>(() => new UserStoryApi(fixture.Transport).SetUserStoryEstimatesAsync(
                 userStoryId,
                 version,
                 [entry]));
@@ -101,10 +98,9 @@ public sealed class UserStoryEstimateTests
     public async Task SetUserStoryEstimatesAsync_RejectsEmptyNullAndDuplicateRoleEntriesBeforeHttp()
     {
         var handler = new FakeHttpMessageHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = NewApi(handler, auth);
+            var api = new UserStoryApi(fixture.Transport);
             await Assert.ThrowsAsync<ArgumentException>(() => api.SetUserStoryEstimatesAsync(102, 7, []));
             await Assert.ThrowsAsync<ArgumentException>(() => api.SetUserStoryEstimatesAsync(102, 7, [null!]));
             await Assert.ThrowsAsync<ArgumentException>(() => api.SetUserStoryEstimatesAsync(
@@ -135,10 +131,9 @@ public sealed class UserStoryEstimateTests
                     ? "{\"detail\":\"Version conflict synthetic-token\"}"
                     : "{\"detail\":\"synthetic estimate secret\"}",
                 statusCode);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var exception = await Assert.ThrowsAsync<TaigaRequestException>(() => NewApi(handler, auth).SetUserStoryEstimatesAsync(
+            var exception = await Assert.ThrowsAsync<TaigaRequestException>(() => new UserStoryApi(fixture.Transport).SetUserStoryEstimatesAsync(
                 102,
                 7,
                 [new UserStoryEstimateEntry { RoleId = 7, PointId = 21 }]));
@@ -155,11 +150,10 @@ public sealed class UserStoryEstimateTests
     [Fact]
     public async Task SetUserStoryEstimatesAsync_ReportsMalformedSuccessAsPotentiallyApplied()
     {
-        var handler = CreateEstimateHandler("{\"id\":102,\"version\":8,\"points\":{\"bad\":21}}");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        var handler = CreateEstimateHandler("""{"id":102,"project":123,"status":7,"version":8,"points":{"bad":21}}""");
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var exception = await Assert.ThrowsAsync<TaigaRequestException>(() => NewApi(handler, auth).SetUserStoryEstimatesAsync(
+            var exception = await Assert.ThrowsAsync<TaigaRequestException>(() => new UserStoryApi(fixture.Transport).SetUserStoryEstimatesAsync(
                 102,
                 7,
                 [new UserStoryEstimateEntry { RoleId = 7, PointId = 21 }]));
@@ -167,23 +161,23 @@ public sealed class UserStoryEstimateTests
             Assert.Contains("may already have applied", exception.Message);
             Assert.Contains("role id", exception.Message, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("bad", exception.Message);
+            Assert.Equal(2, handler.Requests.Count);
             Assert.Single(handler.Requests, request => request.Method == HttpMethod.Patch);
         }
     }
 
     [Theory]
-    [InlineData("missing", "{\"id\":102,\"version\":8}")]
-    [InlineData("null", "{\"id\":102,\"version\":8,\"points\":null}")]
-    [InlineData("mismatched-id", "{\"id\":103,\"version\":8,\"points\":{\"7\":21}}")]
+    [InlineData("missing", """{"id":102,"project":123,"status":7,"version":8}""")]
+    [InlineData("null", """{"id":102,"project":123,"status":7,"version":8,"points":null}""")]
+    [InlineData("mismatched-id", """{"id":103,"project":123,"status":7,"version":8,"points":{"7":21}}""")]
     public async Task SetUserStoryEstimatesAsync_RejectsUnreliableAuthoritativeSuccess(
         string scenario,
         string response)
     {
         var handler = CreateEstimateHandler(response);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var exception = await Assert.ThrowsAsync<TaigaRequestException>(() => NewApi(handler, auth).SetUserStoryEstimatesAsync(
+            var exception = await Assert.ThrowsAsync<TaigaRequestException>(() => new UserStoryApi(fixture.Transport).SetUserStoryEstimatesAsync(
                 102,
                 7,
                 [new UserStoryEstimateEntry { RoleId = 7, PointId = 21 }]));
@@ -193,12 +187,10 @@ public sealed class UserStoryEstimateTests
                 scenario == "mismatched-id" ? "identity" : "points",
                 exception.Message,
                 StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(2, handler.Requests.Count);
             Assert.Single(handler.Requests, request => request.Method == HttpMethod.Patch);
         }
     }
-
-    private static UserStoryApi NewApi(FakeHttpMessageHandler handler, TaigaMCP.Api.AuthClient auth)
-        => new(new TaigaTransport(new TestHttpClientFactory(handler), auth));
 
     private static FakeHttpMessageHandler CreateEstimateHandler(string response)
         => new FakeHttpMessageHandler()

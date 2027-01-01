@@ -71,10 +71,9 @@ public sealed class TaskStatusTests
                 ["x-pagination-count"] = "4",
                 ["x-pagination-next"] = "/api/v1/task-statuses?project=123&page=3"
             });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new TaskApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new TaskApi(fixture.Transport);
 
             var page = await api.ListTaskStatusesPageAsync(123, page: 2);
 
@@ -99,10 +98,9 @@ public sealed class TaskStatusTests
     public async Task ListTaskStatusesPage_RejectsInvalidArgumentsBeforeHttp()
     {
         var handler = new FakeHttpMessageHandler();
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new TaskApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new TaskApi(fixture.Transport);
 
             await Assert.ThrowsAsync<ArgumentException>(() => api.ListTaskStatusesPageAsync(0));
             await Assert.ThrowsAsync<ArgumentException>(() => api.ListTaskStatusesPageAsync(123, 0));
@@ -115,10 +113,9 @@ public sealed class TaskStatusTests
     public async Task ListTaskStatusesPage_RejectsMalformedRequiredStatusData()
     {
         var handler = StatusRoutes("[{\"id\":0,\"name\":\"Invalid\"}]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new TaskApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new TaskApi(fixture.Transport);
 
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(
                 () => api.ListTaskStatusesPageAsync(123));
@@ -138,10 +135,9 @@ public sealed class TaskStatusTests
                 ["x-pagination-count"] = "not-a-number",
                 ["x-pagination-next"] = "https://evil.example/task-statuses?page=8"
             });
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new TaskApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new TaskApi(fixture.Transport);
 
             var page = await api.ListTaskStatusesPageAsync(123, page: 4);
 
@@ -157,10 +153,9 @@ public sealed class TaskStatusTests
     public async Task ListTaskStatusesPage_RejectsStatusFromAnotherProject()
     {
         var handler = StatusRoutes("[{\"id\":20,\"project\":999,\"name\":\"Wrong project\"}]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var api = new TaskApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new TaskApi(fixture.Transport);
 
             var exception = await Assert.ThrowsAsync<TaigaRequestException>(
                 () => api.ListTaskStatusesPageAsync(123));
@@ -173,12 +168,11 @@ public sealed class TaskStatusTests
     public async Task ListTaskStatusesPage_HonorsPreCancellation()
     {
         var handler = StatusRoutes("[]");
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         using (var cancellation = new CancellationTokenSource())
         {
             cancellation.Cancel();
-            var api = new TaskApi(new TaigaTransport(new TestHttpClientFactory(handler), auth));
+            var api = new TaskApi(fixture.Transport);
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
                 api.ListTaskStatusesPageAsync(123, cancellationToken: cancellation.Token));
@@ -196,10 +190,9 @@ public sealed class TaskStatusTests
                 "/api/v1/task-statuses",
                 "{\"detail\":\"status permission secret\"}",
                 HttpStatusCode.Forbidden);
-        var (http, auth) = TaigaTestClient.Create(handler);
-        using (http)
+        using (var fixture = TaigaTestClient.Create(handler))
         {
-            var tools = new TaskTools(new TaskApi(new TaigaTransport(new TestHttpClientFactory(handler), auth)));
+            var tools = new TaskTools(new TaskApi(fixture.Transport));
 
             var exception = await Assert.ThrowsAsync<McpException>(() => tools.ListTaskStatuses(123));
 
