@@ -8,13 +8,13 @@ preserve.
 
 ## Implemented versus planned
 
-The current server exposes 47 tools:
+The current server exposes 48 tools:
 
 - 5 project tools: `list_projects`, `list_project_members`, `list_points`,
   `list_project_roles`, and `resolve_project`.
 - 1 sprint tool: `list_sprints`.
 - 1 identity tool: `get_current_user`.
-- 3 wiki tools: `list_wiki_pages`, `get_wiki_page` and `create_wiki_page`.
+- 4 wiki tools: `list_wiki_pages`, `get_wiki_page`, `create_wiki_page` and `update_wiki_page`.
 - 8 issue tools: `list_issues`, `get_issue`, `create_issue`, `update_issue`,
   `list_issue_statuses`, `list_issue_severities`, `list_issue_types`, and
   `list_issue_priorities`.
@@ -831,6 +831,7 @@ or infer estimates, and list operations do not issue per-story detail reads.
 | `resolve_project` | `slug` string, required | `{ "project": 123 }`. |
 | `list_wiki_pages` | `projectId` required, `page=1` | One page of wiki identities and available version and modification metadata. |
 | `create_wiki_page` | `projectId`, `slug`, `content` required | State-changing. Returns verified page metadata after a duplicate check, creation and complete read-back. |
+| `update_wiki_page` | `projectId`, `pageId`, `version`, `expectedContentHash`, `oldText`, `newText` required | State-changing. Replaces one exact Markdown fragment on a verified installation and returns verified metadata. |
 | `get_wiki_page` | `projectId`, exactly one of `pageId` or `slug`, `view="content"`, `heading?`, `headingIndex?`, `offset=0`, `limit?`, `expectedVersion?` | Original Markdown, outline or section with page identity, version, complete-page hash and continuation metadata. |
 | `resolve_work_item` | `projectId`, `kind`, and `ref` required; `kind` is one of `issue`, `user_story`, `task`, or `epic` | `{ kind, id, ref, project, subject?, version? }`; identity is checked against the requested project/ref. |
 | `get_current_user` | No arguments | One identity object with required positive `id` and optional `username`, `full_name`, and `is_active`. |
@@ -956,7 +957,9 @@ Supply a positive project ID, a nonblank slug (at most 500 Unicode characters)
 and nonblank Markdown within the complete-page limit. The tool checks the exact
 project and slug via `wiki/by_slug`. An existing page blocks creation even
 when the text matches. Only a recognized missing-resource HTTP 404 from
-that authenticated lookup allows a POST. Authentication failures, denied
+that authenticated lookup allows a POST. It must return a complete JSON
+response identifying a missing WikiPage or Taiga's typed NotFound error.
+Generic proxy responses, missing projects, authentication failures, denied
 access, malformed results and ambiguous 404s stop creation. Check the
 installation's missing-resource response before use, including localization.
 
@@ -968,10 +971,47 @@ ID, slug, version and exact requested Markdown. A verified result includes
 `operation="created"`, `verified=true`, `project`, `id`, `slug`, `version`
 and `content_hash`. A mismatch, including normalization, is unverified.
 
-On a timeout, connection failure, server error or malformed success the
-tool checks the slug once. Even matching text cannot establish who created
+On a timeout, connection failure, redirect, server error or malformed success
+the tool checks the slug once. Even matching text cannot establish who created
 the page. Inspect the result before taking further action. Caller cancellation
 stops further requests. Only a received 401 allows one authentication replay.
+
+### Update a wiki page
+
+`update_wiki_page` requires [installation verification](wiki_authoring.md)
+and explicit authorization for the exact change. For a synthetic page whose
+full content is `"# Lab\n\n## D66\nKeep the original unchanged.\n"`, one
+approved change would use this input.
+
+```json
+{
+  "projectId": 123,
+  "pageId": 42,
+  "version": 12,
+  "expectedContentHash": "3d6c788ece70b0786bcfe0c74e505795124635b5eba7d03ec8fc413d910f5a8b",
+  "oldText": "Keep the original unchanged.",
+  "newText": "Keep the original branch and its stored fuel unchanged."
+}
+```
+
+Pass positive IDs, a nonnegative version and the 64 hexadecimal characters
+from `content_hash` in the reviewed read. Both text arguments must be
+nonblank, different and valid Unicode. The server reads the complete page,
+checks identity, version and fingerprint, then requires exactly one ordinal
+match, counting overlapping occurrences. Missing or ambiguous text, whole-page
+replacement (including leaving only whitespace) and oversized results are rejected.
+
+The server sends one `PATCH wiki/{pageId}` containing only `content` and
+the original `version`. A verified result requires an HTTP 200 detail with
+the next version and a fresh read matching identity, slug, version and exact
+complete Markdown. It returns `operation="updated"`, `verified=true`, `id`,
+`project`, `slug`, `version` and the new `content_hash`.
+
+A preflight conflict sends no PATCH. A version rejection, HTTP 409 or 412
+ends the attempt. Preserve the original proposal and inspect differences
+before reconsidering. Uncertain outcomes are reconciled by page ID and stay
+unverified even if the desired text is observed. The server never retries
+with a refreshed version or automatically merges edits.
 
 ### `list_user_story_statuses` contract
 

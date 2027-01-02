@@ -1,10 +1,20 @@
 using System.Net;
 using System.Text.Json;
+using Microsoft.Extensions.Options;
+using TaigaMCP.Api;
+using TaigaMCP.Config;
 
 namespace TaigaMCP.Tests;
 
 internal static class WikiFixtures
 {
+    public static WikiApi Editable(TaigaTransport transport)
+        => new(transport, Options.Create(new TaigaOptions
+        {
+            BaseUrl = TaigaTestClient.BaseUrl,
+            WikiEditVerifiedBaseUrl = TaigaTestClient.BaseUrl
+        }));
+
     public const string Path = "/api/v1/wiki";
     public const string BySlug = Path + "/by_slug";
     public const string Missing = """{"_error_message":"No WikiPage matches the given query."}""";

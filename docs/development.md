@@ -3,7 +3,7 @@
 ## Project layout
 
 The solution contains one `net8.0` executable at the repository root and one
-xUnit project in `tests/TaigaMCP.Tests`. The server currently exposes 47 tools.
+xUnit project in `tests/TaigaMCP.Tests`. The server currently exposes 48 tools.
 See the [tool reference](taiga_tools_reference.md#current-tool-contracts) for
 signatures and the [command inventory](taiga_command_inventory.md) for
 proposed extensions. The bundled `.agents/skills/` workflows are optional
@@ -179,6 +179,11 @@ defaults, response shapes, and supported clearing fields.
 - Attachment operations support `issue`, `user_story`, `task`, and `epic`.
   Upload/download paths belong to the server filesystem and enforce
   `TAIGA__MAXATTACHMENTBYTES` (default 10 MiB). Downloads never overwrite files.
+- Wiki reads keep complete Markdown inside the domain API and return bounded
+  views. The [authoring checks](wiki_authoring.md) explain the installation
+  gate and the distinction between conflicts and uncertain writes. Exercise
+  edits only against fake HTTP in automated tests. A test must opt in with
+  the fake listener's own API base URL.
 
 ## Making a contribution
 

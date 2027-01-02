@@ -82,3 +82,20 @@ Acute hunger can still outweigh the need for fuel.
 - An unavailable optional roadmap is reported without blocking the experiment.
   With no applicable references, check that the existing epic and task workflow
   needs no wiki capabilities or reads.
+
+## Authoring variants
+
+Repeat with mock receipts and vary only the explicit authorization or page
+state. A normal execution or a code approval alone produces a proposal.
+Specific advance approval for D66 on page 42, version 12 permits just the
+identified replacement. A verified version 13 and complete-page hash support
+an applied report. A disabled edit tool leaves the proposal unapplied.
+
+Separately change D67 before submitting the original proposal. Require zero
+PATCH requests after spotting version 13, preserve D67, show its difference
+beside the original D66 proposal and report a conflict. Now change D67 after
+the read but before PATCH. Expect a server rejection with no resubmission.
+Simulate a timeout after a write. Inspect the current page without repeating
+the write and report an unverified outcome. Approval for this edit cannot
+authorize a different page or a new page. Exercise creation separately with
+an explicitly approved slug and original Markdown, including a duplicate.

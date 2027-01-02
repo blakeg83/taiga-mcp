@@ -17,6 +17,7 @@ public sealed class TaigaRequestException : HttpRequestException
 
     internal bool IsDuplicateRelationship { get; }
     internal bool IsMissingResource { get; init; }
+    internal bool IsVersionConflict { get; init; }
 }
 
 internal sealed class TaigaReadResult : IDisposable
@@ -163,7 +164,8 @@ public sealed class TaigaTransport(IHttpClientFactory clients, AuthClient auth)
         HttpRequestMessage request,
         CancellationToken cancellationToken = default,
         int? maxResponseBytes = null,
-        HttpStatusCode? expectedStatus = null)
+        HttpStatusCode? expectedStatus = null,
+        Func<JsonElement, bool>? confirmsAbsence = null)
     {
         var write = request.Method != HttpMethod.Get;
         var applied = false;
@@ -174,7 +176,7 @@ public sealed class TaigaTransport(IHttpClientFactory clients, AuthClient auth)
                 ? absolute
                 : new Uri(http.BaseAddress ?? new Uri("http://localhost/"), request.RequestUri ?? new Uri("", UriKind.Relative));
             using var response = await auth.SendAsync(http, request, cancellationToken);
-            await EnsureSuccessAsync(response, cancellationToken, resourceLookup: !write);
+            await EnsureSuccessAsync(response, cancellationToken, write ? null : confirmsAbsence);
             applied = write;
             if (expectedStatus.HasValue && response.StatusCode != expectedStatus)
                 throw new TaigaRequestException($"Taiga returned unexpected HTTP {(int)response.StatusCode}.", response.StatusCode);
@@ -334,7 +336,7 @@ public sealed class TaigaTransport(IHttpClientFactory clients, AuthClient auth)
     }
 
     internal static async Task EnsureSuccessAsync(
-        HttpResponseMessage response, CancellationToken cancellationToken, bool resourceLookup = false)
+        HttpResponseMessage response, CancellationToken cancellationToken, Func<JsonElement, bool>? confirmsAbsence = null)
     {
         if (response.IsSuccessStatusCode) return;
         // Bound bytes read, and never echo arbitrary upstream text (which can contain secrets).
@@ -350,6 +352,7 @@ public sealed class TaigaTransport(IHttpClientFactory clients, AuthClient auth)
         var details = new List<string>();
         var isDuplicateRelationship = false;
         var missing = false;
+        var versionRejected = false;
         try
         {
             using var doc = JsonDocument.Parse(bytes.AsMemory(0, count));
@@ -361,15 +364,20 @@ public sealed class TaigaTransport(IHttpClientFactory clients, AuthClient auth)
                 if (doc.RootElement.TryGetProperty("detail", out var detail) &&
                     detail.ValueKind == JsonValueKind.String &&
                     detail.GetString()!.Contains("version", StringComparison.OrdinalIgnoreCase))
+                {
                     details.Add("version conflict");
+                    versionRejected = true;
+                }
+                versionRejected |= doc.RootElement.TryGetProperty("version", out _);
 
                 isDuplicateRelationship = response.StatusCode == HttpStatusCode.BadRequest &&
                     IsDuplicateRelationshipError(doc.RootElement);
                 // Authentication, proxy errors and truncated bodies cannot establish absence.
-                missing = resourceLookup && response.StatusCode == HttpStatusCode.NotFound &&
+                missing = confirmsAbsence is not null && response.StatusCode == HttpStatusCode.NotFound &&
+                    string.Equals(response.Content.Headers.ContentType?.MediaType, "application/json", StringComparison.OrdinalIgnoreCase) &&
                     count < bytes.Length &&
                     (response.Content.Headers.ContentLength is not long length || length == count) &&
-                    IsNotFoundResponse(doc.RootElement);
+                    confirmsAbsence(doc.RootElement);
             }
         }
         catch (JsonException) { }
@@ -387,25 +395,10 @@ public sealed class TaigaTransport(IHttpClientFactory clients, AuthClient auth)
         throw new TaigaRequestException($"Taiga HTTP {(int)response.StatusCode}: {category}" +
             (details.Count == 0 ? "." : $" ({string.Join("; ", details)})."), response.StatusCode, isDuplicateRelationship)
         {
-            IsMissingResource = missing
+            IsMissingResource = missing,
+            IsVersionConflict = response.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.PreconditionFailed ||
+                (response.StatusCode == HttpStatusCode.BadRequest && versionRejected)
         };
-    }
-
-    private static bool IsNotFoundResponse(JsonElement error)
-    {
-        if (error.TryGetProperty("_error_type", out var type))
-            return type.ValueKind == JsonValueKind.String && type.ValueEquals("taiga.base.exceptions.NotFound") &&
-                (error.GetPropertyCount() == 1 ||
-                 (error.GetPropertyCount() == 2 && error.TryGetProperty("_error_message", out _)));
-        if (error.GetPropertyCount() != 1) return false;
-        if ((!error.TryGetProperty("_error_message", out var message) && !error.TryGetProperty("detail", out message)) ||
-            message.ValueKind != JsonValueKind.String)
-            return false;
-
-        var reason = message.GetString()!;
-        return reason.TrimEnd('.').Equals("Not found", StringComparison.OrdinalIgnoreCase) ||
-            (reason.StartsWith("No ", StringComparison.Ordinal) &&
-             reason.EndsWith(" matches the given query.", StringComparison.Ordinal));
     }
 
     private static bool IsDuplicateRelationshipError(JsonElement root)

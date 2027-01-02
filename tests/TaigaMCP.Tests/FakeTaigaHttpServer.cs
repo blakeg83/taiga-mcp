@@ -220,6 +220,23 @@ public sealed class FakeTaigaHttpServer : IAsyncDisposable
             return;
         }
 
+        if (request.HttpMethod == "PATCH" && path == WikiFixtures.Path + "/42" && WikiPageResponse is { } source)
+        {
+            var current = JsonNode.Parse(source)!.AsObject();
+            var patch = JsonNode.Parse(body)!.AsObject();
+            var version = current["version"]!.GetValue<int>();
+            if (patch["version"]!.GetValue<int>() != version)
+            {
+                await RespondAsync(context.Response, HttpStatusCode.BadRequest, """{"version":["conflict"]}""");
+                return;
+            }
+            current["content"] = patch["content"]!.DeepClone();
+            current["version"] = version + 1;
+            WikiPageResponse = current.ToJsonString();
+            await RespondAsync(context.Response, HttpStatusCode.OK, WikiPageResponse);
+            return;
+        }
+
         if (request.HttpMethod == "POST" && path == WikiFixtures.Path)
         {
             if (WikiPageResponse is not null)

@@ -7,6 +7,19 @@ namespace TaigaMCP.Tools;
 [McpServerToolType]
 public sealed class WikiTools(WikiApi wiki)
 {
+    [McpServerTool(Name = "update_wiki_page", ReadOnly = false, Destructive = true, Idempotent = false)]
+    [Description("State-changing operation. Apply one explicitly authorized, exact Markdown replacement after checking page identity, version and the complete content hash. Requires verified installation concurrency protection. No full-page replacement, merging or automatic conflict retries. Review an uncertain result before any further action.")]
+    public Task<string> UpdateWikiPage(
+        [Description("Positive internal project ID.")] int projectId,
+        [Description("Positive wiki page ID from get_wiki_page.")] int pageId,
+        [Description("Original nonnegative page version from the reviewed read.")] int version,
+        [Description("Complete-page SHA-256 content_hash from the same read, including when viewing a section.")] string expectedContentHash,
+        [Description("Exact original nonblank Markdown fragment that occurs once, including whitespace and line endings.")] string oldText,
+        [Description("Approved nonblank Markdown replacing only the selected text.")] string newText,
+        CancellationToken cancellationToken = default)
+        => ToolErrors.RunAsync(async () => ToolResponseJson.Serialize(
+            await wiki.UpdatePageAsync(projectId, pageId, version, expectedContentHash, oldText, newText, cancellationToken)));
+
     [McpServerTool(Name = "create_wiki_page", ReadOnly = false, Destructive = false, Idempotent = false)]
     [Description("State-changing operation. Create one wiki page only with explicit authorization for this project, slug and Markdown. Ticket publication does not grant permission. Checks for an existing page and verifies the result by ID. Never repeat an uncertain creation automatically.")]
     public Task<string> CreateWikiPage(

@@ -1,11 +1,15 @@
 using System.Net;
 using System.Text.Json;
+using Microsoft.Extensions.Options;
+using TaigaMCP.Config;
 using TaigaMCP.Models;
 
 namespace TaigaMCP.Api;
 
-public sealed partial class WikiApi(TaigaTransport transport)
+public sealed partial class WikiApi(TaigaTransport transport, IOptions<TaigaOptions>? options = null)
 {
+    private readonly bool _editingEnabled = options?.Value.WikiEditingEnabled == true;
+
     internal async Task<TaigaPage<WikiPageSummaryDto>> ListPagesAsync(
         int projectId, int page = 1, CancellationToken cancellationToken = default)
     {
@@ -50,7 +54,8 @@ public sealed partial class WikiApi(TaigaTransport transport)
             : FormattableString.Invariant($"wiki/by_slug?project={projectId}&slug={Uri.EscapeDataString(slug!)}");
         using var request = new HttpRequestMessage(HttpMethod.Get, route);
         using var result = await transport.ReadWithHeadersAsync(
-            request, cancellationToken, WikiPageContract.MaxResponseBytes, HttpStatusCode.OK);
+            request, cancellationToken, WikiPageContract.MaxResponseBytes, HttpStatusCode.OK,
+            confirmsAbsence: slug is null ? null : WikiPageContract.IsMissingPage);
         return WikiPageContract.ReadDocument(result.Document.RootElement, projectId, pageId, slug);
     }
 }

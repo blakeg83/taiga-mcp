@@ -20,6 +20,8 @@ public static class ServiceCollectionExtensions
             .Validate(o => !string.IsNullOrWhiteSpace(o.Username) && !string.IsNullOrWhiteSpace(o.Password),
                 "Taiga credentials are required")
             .Validate(o => TaigaOptions.IsValidBaseUrl(o.BaseUrl), "Taiga base URL must be absolute HTTP/HTTPS without credentials, query or fragment")
+            .Validate(o => string.IsNullOrEmpty(o.WikiEditVerifiedBaseUrl) || TaigaOptions.IsValidBaseUrl(o.WikiEditVerifiedBaseUrl),
+                "Verified wiki edit base URL must be absolute HTTP/HTTPS without credentials, query or fragment")
             .PostConfigure(o => { if (TaigaOptions.IsValidBaseUrl(o.BaseUrl)) o.BaseUrl = o.BaseUrl.TrimEnd('/') + "/"; })
             .Validate(o => o.MetadataTtlSeconds > 0, "Taiga metadata TTL must be positive")
             .Validate(o => o.MaxAttachmentBytes > 0, "Taiga maximum attachment size must be positive")

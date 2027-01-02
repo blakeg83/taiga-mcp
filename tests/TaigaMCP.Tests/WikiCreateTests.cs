@@ -94,6 +94,11 @@ public sealed class WikiCreateTests
     [InlineData(HttpStatusCode.NotFound, "{}")]
     [InlineData(HttpStatusCode.NotFound, """{"_error_type":"taiga.base.exceptions.PermissionDenied"}""")]
     [InlineData(HttpStatusCode.NotFound, """{"_error_message":"private"}""")]
+    [InlineData(HttpStatusCode.NotFound, """{"_error_message":"No Project matches the given query."}""")]
+    [InlineData(HttpStatusCode.NotFound, """{"detail":"Not found."}""")]
+    [InlineData(HttpStatusCode.NotFound, """{"_error_type":"taiga.base.exceptions.NotFound","_error_message":false}""")]
+    [InlineData(HttpStatusCode.NotFound, """{"_error_type":"taiga.base.exceptions.NotFound","_error_message":"private"}""")]
+    [InlineData(HttpStatusCode.NotFound, """{"_error_message":"private","_error_message":"No WikiPage matches the given query."}""")]
     public async Task UncertainOrForbiddenLookupNeverCreates(HttpStatusCode status, string body)
     {
         var handler = new FakeHttpMessageHandler().AddJsonRoute(HttpMethod.Get, WikiFixtures.BySlug, body, status);
@@ -102,6 +107,43 @@ public sealed class WikiCreateTests
             new WikiTools(new WikiApi(fixture.Transport)).CreateWikiPage(123, "roadmap", "new text"));
         Assert.DoesNotContain("private", error.Message);
         Assert.Equal(HttpMethod.Get, Assert.Single(Requests(handler)).Method);
+    }
+
+    [Theory]
+    [InlineData("wrong-media-type")]
+    [InlineData("oversized")]
+    [InlineData("truncated")]
+    public async Task MissingPageResponseMustBeCompleteJson(string failure)
+    {
+        var handler = new FakeHttpMessageHandler().AddRoute(HttpMethod.Get, WikiFixtures.BySlug, _ =>
+        {
+            if (failure == "wrong-media-type")
+                return new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent(WikiFixtures.Missing) };
+            var body = failure == "oversized" ? WikiFixtures.Missing.PadRight(4096) + "private" : WikiFixtures.Missing;
+            var response = WikiFixtures.Json(body, HttpStatusCode.NotFound);
+            if (failure == "truncated") response.Content.Headers.ContentLength = 5000;
+            return response;
+        });
+        using var fixture = TaigaTestClient.Create(handler);
+        var error = await Assert.ThrowsAsync<TaigaRequestException>(() =>
+            new WikiApi(fixture.Transport).CreatePageAsync(123, "roadmap", "new text"));
+        Assert.Contains("did not confirm", error.Message);
+        Assert.Equal(HttpMethod.Get, Assert.Single(Requests(handler)).Method);
+    }
+
+    [Theory]
+    [InlineData("""{"_error_type":"taiga.base.exceptions.NotFound"}""")]
+    [InlineData("""{"_error_type":"taiga.base.exceptions.NotFound","_error_message":"Not found."}""")]
+    public async Task TypedTaigaNotFoundResponseAllowsCreation(string missing)
+    {
+        var handler = new FakeHttpMessageHandler()
+            .AddJsonRoute(HttpMethod.Get, WikiFixtures.BySlug, missing, HttpStatusCode.NotFound)
+            .AddJsonRoute(HttpMethod.Post, WikiFixtures.Path, WikiFixtures.Page(), HttpStatusCode.Created)
+            .AddJsonRoute(HttpMethod.Get, WikiFixtures.Path + "/42", WikiFixtures.Page());
+        using var fixture = TaigaTestClient.Create(handler);
+        var result = await new WikiApi(fixture.Transport).CreatePageAsync(123, "roadmap", WikiFixtures.Markdown);
+        Assert.True(result.Verified);
+        Assert.Single(Requests(handler), r => r.Method == HttpMethod.Post);
     }
 
     [Fact]
@@ -207,6 +249,7 @@ public sealed class WikiCreateTests
     [InlineData("wrong-slug")]
     [InlineData("wrong-project")]
     [InlineData("server-error")]
+    [InlineData("redirect")]
     [InlineData("unexpected-status")]
     public async Task AmbiguousPostReconcilesBySlugWithoutClaimingSuccessOrReplaying(string failure)
     {
@@ -224,6 +267,7 @@ public sealed class WikiCreateTests
                 "wrong-slug" => WikiFixtures.Json(WikiFixtures.Page(slug: "private"), HttpStatusCode.Created),
                 "wrong-project" => WikiFixtures.Json(WikiFixtures.Page(project: 456), HttpStatusCode.Created),
                 "server-error" => WikiFixtures.Json("private", HttpStatusCode.BadGateway),
+                "redirect" => WikiFixtures.Json("private", HttpStatusCode.SeeOther),
                 _ => WikiFixtures.Json(WikiFixtures.Page(), HttpStatusCode.Accepted)
             });
         using var fixture = TaigaTestClient.Create(handler);
@@ -232,6 +276,7 @@ public sealed class WikiCreateTests
         Assert.Contains("may already have applied", error.Message);
         Assert.Contains("matches the requested Markdown", error.Message);
         Assert.Contains("unverified", error.Message);
+        if (failure == "redirect") Assert.Equal(HttpStatusCode.SeeOther, error.StatusCode);
         Assert.DoesNotContain("private", error.Message);
         var calls = Requests(handler);
         Assert.Equal([HttpMethod.Get, HttpMethod.Post, HttpMethod.Get], calls.Select(r => r.Method));

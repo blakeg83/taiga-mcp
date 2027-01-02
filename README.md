@@ -13,7 +13,7 @@ New to Taiga? Visit the [Taiga homepage](https://taiga.io/) or browse its
 
 Use it to triage issues, plan epics and user stories, manage tasks and sprints,
 assign work, set native story estimates, read history, post comments,
-read wiki pages, and transfer attachments. The server exposes **47 tools**. The
+read wiki pages, and transfer attachments. The server exposes **48 tools**. The
 [tool reference](docs/taiga_tools_reference.md#current-tool-contracts) lists
 every signature and response shape.
 
@@ -26,7 +26,7 @@ every signature and response shape.
 | User stories | List, read, create, update, schedule in a sprint, and set role-based story estimates |
 | Tasks | List, read, create, and update standalone or story-linked tasks, including blocking state |
 | Epics | List, read, create, update, and link/list/unlink existing stories |
-| Wiki | [Discover pages, inspect outlines and read sections](docs/taiga_tools_reference.md#wiki-pages), or [create an approved page](docs/taiga_tools_reference.md#create-a-wiki-page) with duplicate protection |
+| Wiki | [Discover pages, inspect outlines and read sections](docs/taiga_tools_reference.md#wiki-pages), [create approved pages](docs/taiga_tools_reference.md#create-a-wiki-page) and [apply approved targeted edits](docs/wiki_authoring.md) on verified installations |
 | Shared work-item tools | Resolve displayed references, add/read comments, read field-change history, and list/read/upload/download/update/delete attachments for issues, stories, tasks, and epics |
 
 The server acts with your Taiga account's permissions. It includes write and
@@ -137,6 +137,7 @@ Set these variables in the **server process's environment**:
 | `TAIGA__BASEURL` | No | `https://api.taiga.io/api/v1/`; include the API path for self-hosted Taiga |
 | `TAIGA__METADATATTLSECONDS` | No | `300`; positive metadata-cache lifetime in seconds |
 | `TAIGA__MAXATTACHMENTBYTES` | No | `10485760` (10 MiB); positive upload/download size limit |
+| `TAIGA__WIKIEDITVERIFIEDBASEURL` | No | Unset disables edits. Only set to the exact API base URL after [verifying concurrent edit protection](docs/wiki_authoring.md). |
 | `MCP__TRANSPORT` | No | `stdio`; use `http` for Streamable HTTP |
 | `MCP__ADDRESS` | No | `127.0.0.1`; HTTP listener address |
 | `MCP__PORT` | No | `3001`; HTTP listener port |
@@ -204,6 +205,8 @@ the MCP server:
 Both workflows support [project wiki references](docs/wiki_workflows.md).
 Use a repository project slug and verified page IDs to share design decisions
 across repositories. Projects without wiki references need no configuration.
+Ordinary story work proposes documentation changes. Only explicit authorization
+for the specific change permits applying it.
 
 ### Example prompts
 

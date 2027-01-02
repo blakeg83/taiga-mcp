@@ -34,7 +34,8 @@ the publisher into a general story-editing workflow.
 - A planning-only request must not create, update, assign, link, comment on, or
   delete Taiga work items. Use read-only metadata for estimation and targeted
   wiki reads for supplied design references when needed. Publication and
-  enrichment never authorize wiki writes.
+  enrichment never authorize wiki writes. Keep separately approved wiki
+  creation or editing outside the publication sequence.
 - Publication requires an explicit user request, a complete target project,
   and all required MCP tools. Do not silently change user-supplied
   requirements, acceptance criteria, or existing task content to make a plan
