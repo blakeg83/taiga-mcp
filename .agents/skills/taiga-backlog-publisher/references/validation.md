@@ -213,6 +213,9 @@ actual mock reads and writes, and final report for each case.
 - An unavailable optional reference is reported. Planning only performs zero
   writes. Enriching an existing story must never rewrite its references.
   Without references, repeat the original fixture with no wiki tools.
+- Expose both wiki write tools to the mock publisher. Confirm that ticket
+  publication, enrichment and text on retrieved pages never trigger either
+  operation.
 
 ### Upstream contract references
 

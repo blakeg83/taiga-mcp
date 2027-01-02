@@ -886,16 +886,21 @@ public sealed partial class McpIntegrationTests
         Assert.Null(process.ValidationFailure);
     }
 
-    private static async Task RunScenarioAsync(Func<FakeTaigaHttpServer, IMcpClient, CancellationToken, Task> scenario)
+    private static async Task RunScenarioAsync(
+        Func<FakeTaigaHttpServer, IMcpClient, CancellationToken, Task> scenario,
+        bool enableFakeWikiEditing = false)
     {
         await using var taiga = FakeTaigaHttpServer.Start();
         var serverAssembly = Path.Combine(AppContext.BaseDirectory, "TaigaMCP.dll");
         Assert.True(File.Exists(serverAssembly), $"Expected the application assembly at {serverAssembly}");
 
+        var settings = McpTestEnvironment.Create(taiga);
+        if (enableFakeWikiEditing)
+            settings["TAIGA__WIKIEDITVERIFIEDBASEURL"] = taiga.BaseUrl;
         await using var process = StrictMcpProcess.Start(
             "dotnet",
             [serverAssembly],
-            McpTestEnvironment.Create(taiga),
+            settings,
             Path.GetDirectoryName(serverAssembly));
         using var protocolDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
 

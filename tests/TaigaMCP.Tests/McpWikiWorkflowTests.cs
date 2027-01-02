@@ -7,6 +7,90 @@ namespace TaigaMCP.Tests;
 public sealed partial class McpIntegrationTests
 {
     [Fact]
+    public Task ProductionServer_VerifiesTargetedWikiEditAndRejectsStaleProposal()
+        => RunScenarioAsync(async (taiga, client, token) =>
+        {
+            var tools = await client.ListToolsAsync(cancellationToken: token);
+            var tool = Assert.Single(tools, t => t.Name == "update_wiki_page");
+            string[] parameters = ["projectId", "pageId", "version", "expectedContentHash", "oldText", "newText"];
+            Assert.Equal(parameters, tool.JsonSchema.GetProperty("properties").EnumerateObject().Select(p => p.Name));
+            Assert.Equal(parameters, tool.JsonSchema.GetProperty("required").EnumerateArray().Select(p => p.GetString()));
+            Assert.Contains("explicitly authorized", tool.Description);
+
+            taiga.WikiPageResponse = WikiFixtures.Page(WikiFixtures.Laboratory);
+            var read = await client.CallToolAsync("get_wiki_page", new Dictionary<string, object?>
+            {
+                ["projectId"] = 123,
+                ["pageId"] = 42,
+                ["view"] = "section",
+                ["headingIndex"] = 2
+            }, cancellationToken: token);
+            Assert.False(read.IsError == true, GetText(read));
+            var section = JsonSerializer.Deserialize<JsonElement>(GetText(read));
+            Assert.Equal(WikiFixtures.Fuel, section.GetProperty("content").GetString());
+            var proposal = new Dictionary<string, object?>
+            {
+                ["projectId"] = 123,
+                ["pageId"] = 42,
+                ["version"] = section.GetProperty("version").GetInt32(),
+                ["expectedContentHash"] = section.GetProperty("content_hash").GetString(),
+                ["oldText"] = "Reduce stored fuel",
+                ["newText"] = "Lower the stored fuel"
+            };
+            var applied = await client.CallToolAsync(tool.Name, proposal, cancellationToken: token);
+            Assert.False(applied.IsError == true, GetText(applied));
+            var receipt = JsonSerializer.Deserialize<JsonElement>(GetText(applied));
+            Assert.True(receipt.GetProperty("verified").GetBoolean());
+            Assert.Equal("updated", receipt.GetProperty("operation").GetString());
+            Assert.Equal(13, receipt.GetProperty("version").GetInt32());
+            Assert.NotEqual(section.GetProperty("content_hash").GetString(), receipt.GetProperty("content_hash").GetString());
+            var expected = WikiFixtures.Laboratory.Replace("Reduce stored fuel", "Lower the stored fuel");
+            Assert.Equal(expected, JsonSerializer.Deserialize<JsonElement>(taiga.WikiPageResponse!)
+                .GetProperty("content").GetString());
+
+            // A separate scenario: a human changed D67 since this D66 proposal was prepared.
+            var human = WikiFixtures.Page(WikiFixtures.Laboratory.Replace("Observation", "Recording"), 13);
+            taiga.WikiPageResponse = human;
+            var before = taiga.Requests.Count;
+            var stale = await client.CallToolAsync(tool.Name, proposal, cancellationToken: token);
+            Assert.True(stale.IsError);
+            Assert.Contains("Current version is 13", GetText(stale));
+            Assert.Equal("GET", Assert.Single(taiga.Requests.Skip(before)).Method);
+            Assert.Equal(human, taiga.WikiPageResponse);
+            Assert.Equal(12, proposal["version"]);
+            Assert.Equal("Lower the stored fuel", proposal["newText"]);
+        }, enableFakeWikiEditing: true);
+
+    [Fact]
+    public Task ProductionServer_CreatesAndVerifiesWikiPageOnlyOnce()
+        => RunScenarioAsync(async (taiga, client, token) =>
+        {
+            taiga.WikiPageResponse = null;
+            var tool = Assert.Single(await client.ListToolsAsync(cancellationToken: token), t => t.Name == "create_wiki_page");
+            Assert.Contains("State-changing", tool.Description);
+            Assert.Equal(["projectId", "slug", "content"],
+                tool.JsonSchema.GetProperty("required").EnumerateArray().Select(v => v.GetString()));
+            var args = new Dictionary<string, object?>
+            {
+                ["projectId"] = 123,
+                ["slug"] = "lab",
+                ["content"] = WikiFixtures.Laboratory
+            };
+            var created = await client.CallToolAsync(tool.Name, args, cancellationToken: token);
+            Assert.False(created.IsError == true, GetText(created));
+            var receipt = JsonSerializer.Deserialize<JsonElement>(GetText(created));
+            Assert.Equal(42, receipt.GetProperty("id").GetInt32());
+            Assert.True(receipt.GetProperty("verified").GetBoolean());
+            Assert.False(receipt.TryGetProperty("content", out _));
+            var duplicate = await client.CallToolAsync(tool.Name, args, cancellationToken: token);
+            Assert.True(duplicate.IsError);
+            Assert.Contains("already exists", GetText(duplicate));
+            Assert.Single(taiga.Requests, r => r.Method == "POST" && r.PathAndQuery == WikiFixtures.Path);
+            Assert.Equal(WikiFixtures.Laboratory, JsonSerializer.Deserialize<JsonElement>(taiga.WikiPageResponse!)
+                .GetProperty("content").GetString());
+        });
+
+    [Fact]
     public Task ProductionServer_DesignReferenceSurvivesPublicationAndRename()
         => RunScenarioAsync(async (taiga, client, token) =>
         {
@@ -23,7 +107,9 @@ public sealed partial class McpIntegrationTests
                 .GetProperty("project").GetInt32();
             var original = await CallAsync("get_wiki_page", new()
             {
-                ["projectId"] = project, ["slug"] = "simulation-laboratory", ["view"] = "outline"
+                ["projectId"] = project,
+                ["slug"] = "simulation-laboratory",
+                ["view"] = "outline"
             });
             var pageId = original.GetProperty("id").GetInt32();
             var slug = original.GetProperty("slug").GetString();
@@ -37,7 +123,9 @@ public sealed partial class McpIntegrationTests
                 """;
             var created = await CallAsync("create_user_story", new()
             {
-                ["projectId"] = project, ["subject"] = "Compare observations", ["description"] = description
+                ["projectId"] = project,
+                ["subject"] = "Compare observations",
+                ["description"] = description
             });
             var story = await CallAsync("get_user_story", new() { ["userStoryId"] = created.GetProperty("id").GetInt32() });
             Assert.Equal(description, story.GetProperty("description").GetString());
@@ -46,7 +134,9 @@ public sealed partial class McpIntegrationTests
             taiga.WikiPageResponse = WikiFixtures.Page(WikiFixtures.Laboratory, slug: "lab", version: 13);
             var current = await CallAsync("get_wiki_page", new()
             {
-                ["projectId"] = project, ["pageId"] = pageId, ["view"] = "outline"
+                ["projectId"] = project,
+                ["pageId"] = pageId,
+                ["view"] = "outline"
             });
             Assert.Equal("lab", current.GetProperty("slug").GetString());
             Assert.Equal(pageId, current.GetProperty("id").GetInt32());
@@ -54,7 +144,9 @@ public sealed partial class McpIntegrationTests
                 h => h.GetProperty("title").GetString()!.StartsWith("D67 ", StringComparison.Ordinal));
             var context = await CallAsync("get_wiki_page", new()
             {
-                ["projectId"] = project, ["pageId"] = pageId, ["view"] = "section",
+                ["projectId"] = project,
+                ["pageId"] = pageId,
+                ["view"] = "section",
                 ["headingIndex"] = decision.GetProperty("index").GetInt32(),
                 ["expectedVersion"] = current.GetProperty("version").GetInt32()
             });

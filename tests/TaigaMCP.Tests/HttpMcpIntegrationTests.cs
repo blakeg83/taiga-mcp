@@ -78,7 +78,9 @@ public sealed class HttpMcpIntegrationTests
             using var toolsDocument = ParseMcpJson(toolsBody);
             var tools = toolsDocument.RootElement.GetProperty("result").GetProperty("tools");
             var toolNames = tools.EnumerateArray().Select(tool => tool.GetProperty("name").GetString()).ToArray();
-            Assert.Equal(46, toolNames.Length);
+            Assert.Equal(48, toolNames.Length);
+            Assert.Contains("update_wiki_page", toolNames);
+            Assert.Contains("create_wiki_page", toolNames);
             Assert.Contains("list_wiki_pages", toolNames);
             Assert.Contains("get_wiki_page", toolNames);
             Assert.Equal(toolNames.Length, toolNames.Distinct(StringComparer.Ordinal).Count());
@@ -135,6 +137,32 @@ public sealed class HttpMcpIntegrationTests
             var wikiText = wikiBody.RootElement.GetProperty("result").GetProperty("content")[0].GetProperty("text");
             var page = JsonSerializer.Deserialize<JsonElement>(wikiText.GetString()!);
             Assert.Equal(WikiFixtures.Markdown, page.GetProperty("content").GetString());
+
+            var requestCount = taiga.Requests.Count;
+            using var disabledCall = await server.SendAsync(client, new
+            {
+                jsonrpc = "2.0",
+                id = 4,
+                method = "tools/call",
+                @params = new
+                {
+                    name = "update_wiki_page",
+                    arguments = new
+                    {
+                        projectId = 123,
+                        pageId = 42,
+                        version = 12,
+                        expectedContentHash = page.GetProperty("content_hash").GetString(),
+                        oldText = "Roadmap",
+                        newText = "Plans"
+                    }
+                }
+            }, sessionId);
+            using var disabledBody = ParseMcpJson(await ReadAndAssertNoCredentialLeakageAsync(disabledCall));
+            var disabled = disabledBody.RootElement.GetProperty("result");
+            Assert.True(disabled.GetProperty("isError").GetBoolean());
+            Assert.Contains("disabled", disabled.GetProperty("content")[0].GetProperty("text").GetString());
+            Assert.Equal(requestCount, taiga.Requests.Count);
         }
         finally
         {

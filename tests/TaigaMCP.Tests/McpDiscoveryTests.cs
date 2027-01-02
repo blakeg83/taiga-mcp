@@ -11,7 +11,7 @@ public sealed partial class McpIntegrationTests
         => RunScenarioAsync(async (_, client, token) =>
         {
             var tools = await client.ListToolsAsync(cancellationToken: token);
-            Assert.Equal(46, tools.Count);
+            Assert.Equal(48, tools.Count);
             var expectedNames = new[]
             {
                 "add_work_item_comment",
@@ -19,6 +19,7 @@ public sealed partial class McpIntegrationTests
                 "create_issue",
                 "create_task",
                 "create_user_story",
+                "create_wiki_page",
                 "delete_work_item_attachment",
                 "download_work_item_attachment",
                 "get_current_user",
@@ -58,6 +59,7 @@ public sealed partial class McpIntegrationTests
                 "update_issue",
                 "update_task",
                 "update_user_story",
+                "update_wiki_page",
                 "update_work_item_attachment",
                 "upload_work_item_attachment"
             };

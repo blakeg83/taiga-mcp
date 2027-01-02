@@ -76,7 +76,9 @@ copy each complete skill folder including its references, or run
 `pwsh -File .\scripts\Install-Codex.ps1 -SkillsOnly` on Windows. Restart
 Codex and use a new chat. Confirm discovery of `list_wiki_pages` and
 `get_wiki_page` before relying on wiki context. The read-only release exposes
-46 tools and requires no wiki authoring permissions.
+46 tools and requires no wiki authoring permissions. The authoring release
+adds `create_wiki_page` and `update_wiki_page` for a total of 48 tools.
+Follow the [authoring safeguards](wiki_authoring.md) before enabling edits.
 
 Deployment and installation-specific checks require separate authorization.
 Use approved test pages to verify pagination, exact slug lookup, permission

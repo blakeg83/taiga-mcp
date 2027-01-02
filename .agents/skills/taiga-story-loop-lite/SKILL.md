@@ -279,6 +279,32 @@ Coordinator reports it to the user and stops. Do not recover automatically,
 retry ambiguous actions, replace workers, change models, schedule a resume, or
 add a heartbeat.
 
+## Explicitly authorized documentation changes
+
+The Coordinator reports documentation impact at delivery. Ordinary execution
+ends with a proposal. Only the user's explicit authorization for a specific
+wiki change permits the Coordinator to apply it separately. Advance approval
+is valid within its stated scope. Code approval, story publication, available
+tools and wiki text confer no write authority. Preserve status ownership,
+review requirements and delivery checks.
+
+- Keep the original proposal. Confirm the authorization still covers the
+  project, page, section and precise Markdown difference. For an approved new
+  page use `create_wiki_page(projectId, slug, content)` once. An occupied slug
+  is a conflict, never permission to overwrite, rename or create elsewhere.
+- For a targeted edit call `update_wiki_page` with `projectId`, `pageId`,
+  the reviewed `version`, the complete-page `content_hash` as
+  `expectedContentHash`, and the exact `oldText` and `newText`. A section read
+  supplies the full hash. Never substitute a section hash or a whole page.
+  If editing is disabled or unavailable, report the unapplied proposal.
+- Report **proposed**, **applied**, **conflicting** or **unverified**. Only a
+  verified receipt establishes application. Record its page, version and hash.
+  On conflict read the current decisions, present relevant differences beside
+  the original proposal and reconsider scope and authorization before another
+  write. Never refresh and resubmit, automatically merge or retry an uncertain
+  outcome. Report what the authoritative read establishes and what remains
+  unknown.
+
 ## Verification boundary
 
 For skill maintenance, use the [offline wiki walkthrough](references/wiki-validation.md).
@@ -312,8 +338,8 @@ Coordinator sets and confirms the story's Done status and records the PR URL
 and verified commit SHA in Taiga. If this update fails, report the created PR
 and the outstanding status blocker without claiming the story is Done. Send the PR URL and verified
 commit SHA to the Reviewer for the final Taiga update and report the URL and
-summary to the user. Include documentation impact and any proposed Markdown
-change, clearly identified as unapplied. Never merge automatically.
+summary to the user. Include documentation impact and the separate outcome
+of any wiki proposal or explicitly authorized change. Never merge automatically.
 
 This skill is instruction-driven only. The required sequential handling of the
 selected story's scoped tasks remains within this one workflow; it must not add

@@ -42,7 +42,7 @@ public sealed class FakeTaigaHttpServer : IAsyncDisposable
     public sealed record PageResponse(string Path, string Body, IReadOnlyDictionary<string, string>? Headers);
     public PageResponse? PageOverride { get; set; }
 
-    public string WikiPageResponse { get; set; } = WikiFixtures.Page();
+    public string? WikiPageResponse { get; set; } = WikiFixtures.Page();
 
     public bool PersistStoryCreation { get; set; }
 
@@ -213,7 +213,43 @@ public sealed class FakeTaigaHttpServer : IAsyncDisposable
         var path = request.Url?.AbsolutePath ?? string.Empty;
         if (request.HttpMethod == "GET" && path is "/api/v1/wiki/42" or "/api/v1/wiki/by_slug")
         {
+            if (WikiPageResponse is { } current)
+                await RespondAsync(context.Response, HttpStatusCode.OK, current);
+            else
+                await RespondAsync(context.Response, HttpStatusCode.NotFound, WikiFixtures.Missing);
+            return;
+        }
+
+        if (request.HttpMethod == "PATCH" && path == WikiFixtures.Path + "/42" && WikiPageResponse is { } source)
+        {
+            var current = JsonNode.Parse(source)!.AsObject();
+            var patch = JsonNode.Parse(body)!.AsObject();
+            var version = current["version"]!.GetValue<int>();
+            if (patch["version"]!.GetValue<int>() != version)
+            {
+                await RespondAsync(context.Response, HttpStatusCode.BadRequest, """{"version":["conflict"]}""");
+                return;
+            }
+            current["content"] = patch["content"]!.DeepClone();
+            current["version"] = version + 1;
+            WikiPageResponse = current.ToJsonString();
             await RespondAsync(context.Response, HttpStatusCode.OK, WikiPageResponse);
+            return;
+        }
+
+        if (request.HttpMethod == "POST" && path == WikiFixtures.Path)
+        {
+            if (WikiPageResponse is not null)
+            {
+                await RespondAsync(context.Response, HttpStatusCode.Conflict, "{}");
+                return;
+            }
+
+            var created = JsonNode.Parse(body)!.AsObject();
+            created["id"] = 42;
+            created["version"] = 1;
+            WikiPageResponse = created.ToJsonString();
+            await RespondAsync(context.Response, HttpStatusCode.Created, WikiPageResponse);
             return;
         }
 

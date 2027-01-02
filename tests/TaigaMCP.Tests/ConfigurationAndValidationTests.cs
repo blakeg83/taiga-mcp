@@ -17,6 +17,41 @@ public sealed class EnvironmentCollection { }
 public sealed class ConfigurationTests
 {
     [Theory]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("https://example.test/api/v1/", true)]
+    [InlineData("https://example.test/api/v1", true)]
+    [InlineData("https://example.test/other/", false)]
+    [InlineData("http://example.test/api/v1/", false)]
+    [InlineData("https://other.test/api/v1/", false)]
+    public void WikiEditingRequiresVerificationForThisExactApi(string? verifiedBaseUrl, bool enabled)
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Taiga:BaseUrl"] = "https://example.test/api/v1",
+            ["Taiga:Username"] = "synthetic",
+            ["Taiga:Password"] = "synthetic",
+            ["Taiga:WikiEditVerifiedBaseUrl"] = verifiedBaseUrl
+        }).Build();
+        using var provider = new ServiceCollection().AddTaigaServices(config).BuildServiceProvider();
+        Assert.Equal(enabled, provider.GetRequiredService<IOptions<TaigaOptions>>().Value.WikiEditingEnabled);
+    }
+
+    [Fact]
+    public void InvalidWikiVerificationUrlFailsStartupValidation()
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Taiga:Username"] = "synthetic",
+            ["Taiga:Password"] = "synthetic",
+            ["Taiga:WikiEditVerifiedBaseUrl"] = "https://example.test/api/?key=private"
+        }).Build();
+        using var provider = new ServiceCollection().AddTaigaServices(config).BuildServiceProvider();
+        var error = Assert.Throws<OptionsValidationException>(() => provider.GetRequiredService<IOptions<TaigaOptions>>().Value);
+        Assert.DoesNotContain("private", error.Message);
+    }
+
+    [Theory]
     [InlineData("http://localhost/api/v1", true)]
     [InlineData("https://example.test/api/v1/", true)]
     [InlineData("relative/path", false)]

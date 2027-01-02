@@ -38,6 +38,15 @@ public record WikiPageDto
     public required string ContentHash { get; init; }
 }
 
+public sealed record WikiWriteDto : WikiPageDto
+{
+    [JsonPropertyName("operation")]
+    public required string Operation { get; init; }
+
+    [JsonPropertyName("verified")]
+    public required bool Verified { get; init; }
+}
+
 public sealed record WikiReadDto : WikiPageDto
 {
     [JsonPropertyName("view")]
