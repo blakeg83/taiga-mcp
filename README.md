@@ -201,6 +201,10 @@ the MCP server:
   coordinate implementation and review for one selected story using separate
   Codex chats.
 
+Both workflows support [project wiki references](docs/wiki_workflows.md).
+Use a repository project slug and verified page IDs to share design decisions
+across repositories. Projects without wiki references need no configuration.
+
 ### Example prompts
 
 Replace the project slug, story reference, repository path, and base branch

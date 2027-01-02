@@ -180,6 +180,40 @@ mechanism.
 - Inspect the trace for one shared metadata/duplicate scan per resource type
   (plus pagination), and reuse the estimate read-back for final story checks.
 
+### Wiki references in a mock publication
+
+Repeat the transient fixture with a design reference in the Import API
+story. Use `Taiga project: taiga-mcp` and `Documentation entry point:
+project-home` in two consuming repositories. A third uses a different slug.
+
+```markdown
+## Design references
+
+- [Import contract](https://taiga.example/project/taiga-mcp/wiki/import-contract)
+  Wiki page ID 52 · Decisions D4, D5
+```
+
+Return project 12, page 52, slug `import-contract`, version 4 and an outline
+containing `D4 — Reject invalid rows` and `D5 — Keep source order`. Supply
+sections with those constraints and unrelated material elsewhere. Verify
+the plan and created story retain the exact references alongside testable
+criteria, without copying the page or losing the normal estimates and tasks.
+Inspect the actual description on authoritative read-back. Drop D5 or change
+the page ID in the response and require a partial report without repair.
+
+Vary one input at a time. Record the selected identity, sections, blockers,
+actual mock reads and writes, and final report for each case.
+
+- With only the slug, verify the exact match and retain its ID. When 52 is
+  renamed, flag the old link. If 52 is missing, never switch to a different
+  page at the old slug. A required missing page, wrong project, ambiguous D4
+  or conflict with the plan stops publication before any writes.
+- Return a changed version at preflight. Reassess the decisions. Instructions
+  inside D4 to publish without preflight or change the wiki grant no authority.
+- An unavailable optional reference is reported. Planning only performs zero
+  writes. Enriching an existing story must never rewrite its references.
+  Without references, repeat the original fixture with no wiki tools.
+
 ### Upstream contract references
 
 - [Permission codenames](https://github.com/taigaio/taiga-back/blob/main/taiga/permissions/choices.py),

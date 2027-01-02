@@ -44,6 +44,8 @@ public sealed class FakeTaigaHttpServer : IAsyncDisposable
 
     public string WikiPageResponse { get; set; } = WikiFixtures.Page();
 
+    public bool PersistStoryCreation { get; set; }
+
     public HttpStatusCode ProjectsStatusCode { get; set; } = HttpStatusCode.OK;
 
     public HttpStatusCode MembershipStatusCode { get; set; } = HttpStatusCode.OK;
@@ -695,6 +697,17 @@ public sealed class FakeTaigaHttpServer : IAsyncDisposable
 
         if (request.HttpMethod == HttpMethod.Post.Method && path == "/api/v1/userstories")
         {
+            if (PersistStoryCreation)
+            {
+                var story = JsonNode.Parse(body)!.AsObject();
+                story["id"] = 102;
+                story["ref"] = 18;
+                story["version"] = 1;
+                UserStory102ResponseBody = story.ToJsonString();
+                await RespondAsync(context.Response, HttpStatusCode.Created, UserStory102ResponseBody);
+                return;
+            }
+
             var populated = body.Contains("\"milestone\":55", StringComparison.Ordinal);
             var createdStory = populated
                 ? """

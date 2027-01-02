@@ -7,6 +7,64 @@ namespace TaigaMCP.Tests;
 public sealed partial class McpIntegrationTests
 {
     [Fact]
+    public Task ProductionServer_DesignReferenceSurvivesPublicationAndRename()
+        => RunScenarioAsync(async (taiga, client, token) =>
+        {
+            async Task<JsonElement> CallAsync(string name, Dictionary<string, object?> arguments)
+            {
+                var result = await client.CallToolAsync(name, arguments, cancellationToken: token);
+                Assert.False(result.IsError == true, GetText(result));
+                return JsonSerializer.Deserialize<JsonElement>(GetText(result));
+            }
+
+            taiga.PersistStoryCreation = true;
+            taiga.WikiPageResponse = WikiFixtures.Page(WikiFixtures.Laboratory, slug: "simulation-laboratory");
+            var project = (await CallAsync("resolve_project", new() { ["slug"] = "demo-world" }))
+                .GetProperty("project").GetInt32();
+            var original = await CallAsync("get_wiki_page", new()
+            {
+                ["projectId"] = project, ["slug"] = "simulation-laboratory", ["view"] = "outline"
+            });
+            var pageId = original.GetProperty("id").GetInt32();
+            var slug = original.GetProperty("slug").GetString();
+            var description = $"""
+                Compare branch observations. Verify the original remains unchanged.
+
+                ## Design references
+
+                - [Simulation Laboratory](https://taiga.example/project/demo-world/wiki/{slug})
+                  Wiki page ID {pageId} · Decisions D66, D67
+                """;
+            var created = await CallAsync("create_user_story", new()
+            {
+                ["projectId"] = project, ["subject"] = "Compare observations", ["description"] = description
+            });
+            var story = await CallAsync("get_user_story", new() { ["userStoryId"] = created.GetProperty("id").GetInt32() });
+            Assert.Equal(description, story.GetProperty("description").GetString());
+            Assert.Equal(project, story.GetProperty("project").GetInt32());
+
+            taiga.WikiPageResponse = WikiFixtures.Page(WikiFixtures.Laboratory, slug: "lab", version: 13);
+            var current = await CallAsync("get_wiki_page", new()
+            {
+                ["projectId"] = project, ["pageId"] = pageId, ["view"] = "outline"
+            });
+            Assert.Equal("lab", current.GetProperty("slug").GetString());
+            Assert.Equal(pageId, current.GetProperty("id").GetInt32());
+            var decision = Assert.Single(current.GetProperty("headings").EnumerateArray(),
+                h => h.GetProperty("title").GetString()!.StartsWith("D67 ", StringComparison.Ordinal));
+            var context = await CallAsync("get_wiki_page", new()
+            {
+                ["projectId"] = project, ["pageId"] = pageId, ["view"] = "section",
+                ["headingIndex"] = decision.GetProperty("index").GetInt32(),
+                ["expectedVersion"] = current.GetProperty("version").GetInt32()
+            });
+            Assert.Equal(WikiFixtures.Observation, context.GetProperty("content").GetString());
+            Assert.Equal(original.GetProperty("content_hash").GetString(), context.GetProperty("content_hash").GetString());
+            Assert.All(taiga.Requests.Where(r => r.PathAndQuery.StartsWith(WikiFixtures.Path, StringComparison.Ordinal)),
+                request => Assert.Equal("GET", request.Method));
+        });
+
+    [Fact]
     public Task ProductionServer_DiscoverAndReadSelectedWikiDecisions()
         => RunScenarioAsync(async (taiga, client, token) =>
         {
