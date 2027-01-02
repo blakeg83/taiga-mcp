@@ -28,9 +28,10 @@ base URL, effective account, check date and observed outcomes without secrets.
 1. Verify wiki permissions for the intended account and denied account.
    Check list pagination and the project, ID, slug, version and raw Markdown
    on detail reads. Check rename behavior, including stable ID and old-slug
-   reuse, on approved fixtures. Confirm a missing slug gives a recognizable
-   404, denied access cannot look like absence and duplicate creation cannot
-   overwrite or rename an existing page.
+   reuse, on approved fixtures. Confirm a missing slug gives the WikiPage-specific
+   404 in the [creation contract](taiga_tools_reference.md#create-a-wiki-page).
+   Check that denied access cannot look like absence and duplicate creation
+   cannot overwrite or rename an existing page.
 2. With two independent clients read the same version of a test page holding
    two distinct sections. Have one edit section B and verify that the version
    advances. Directly test the upstream service's response to the second

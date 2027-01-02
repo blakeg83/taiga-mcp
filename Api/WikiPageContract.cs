@@ -45,17 +45,14 @@ internal static class WikiPageContract
 
     public static bool IsMissingPage(JsonElement error)
     {
-        // A proxy's generic 404 or a missing project cannot justify creating a page.
+        // A generic NotFound does not identify which resource was missing.
         var typed = error.TryGetProperty("_error_type", out var type);
         if (typed && (type.ValueKind != JsonValueKind.String || !type.ValueEquals("taiga.base.exceptions.NotFound")))
             return false;
-        if (!error.TryGetProperty("_error_message", out var message))
-            return typed && error.GetPropertyCount() == 1;
-        if (error.GetPropertyCount() != (typed ? 2 : 1) || message.ValueKind != JsonValueKind.String)
-            return false;
-
-        return message.ValueEquals("No WikiPage matches the given query.") ||
-            (typed && message.GetString() is "Not found." or "Not found");
+        return error.GetPropertyCount() == (typed ? 2 : 1) &&
+            error.TryGetProperty("_error_message", out var message) &&
+            message.ValueKind == JsonValueKind.String &&
+            message.ValueEquals("No WikiPage matches the given query.");
     }
 
     public static WikiPageSummaryDto ReadSummary(JsonElement item, int projectId)

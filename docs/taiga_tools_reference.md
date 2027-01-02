@@ -958,10 +958,11 @@ and nonblank Markdown within the complete-page limit. The tool checks the exact
 project and slug via `wiki/by_slug`. An existing page blocks creation even
 when the text matches. Only a recognized missing-resource HTTP 404 from
 that authenticated lookup allows a POST. It must return a complete JSON
-response identifying a missing WikiPage or Taiga's typed NotFound error.
-Generic proxy responses, missing projects, authentication failures, denied
-access, malformed results and ambiguous 404s stop creation. Check the
-installation's missing-resource response before use, including localization.
+response with `_error_message` equal to `No WikiPage matches the given query.`
+and optionally `_error_type` equal to `taiga.base.exceptions.NotFound`.
+A generic NotFound error, a missing project, denied access or a malformed
+response stops creation. Check the installation's missing-page response
+before use, including localization.
 
 The tool posts only `project`, `slug` and `content` to `wiki`. It never
 overwrites or renames a duplicate and makes no navigation, attachment or
