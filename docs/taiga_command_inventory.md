@@ -44,7 +44,7 @@ API basis: [Taiga REST API: projects, users, memberships, roles, and resource lo
 | Command | Coverage | Basic inputs and behavior |
 | --- | --- | --- |
 | `list_wiki_pages` | Existing | `projectId, page?` returns one page of compact wiki metadata. |
-| `get_wiki_page` | Existing | `projectId` and either `pageId` or `slug` retrieve versioned original Markdown and a complete-page hash. |
+| `get_wiki_page` | Existing | `projectId` and either `pageId` or `slug` retrieve versioned Markdown, an outline or a selected section. All views support bounded reads and include the complete-page hash. |
 
 See the [wiki contract](taiga_tools_reference.md#wiki-pages) and [WikiTools.cs](../Tools/WikiTools.cs).
 

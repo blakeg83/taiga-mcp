@@ -32,24 +32,14 @@ public sealed class WikiApi(TaigaTransport transport)
 
     public async Task<WikiReadDto> GetPageAsync(
         int projectId, int? pageId = null, string? slug = null, string view = "content",
+        string? heading = null, int? headingIndex = null, int offset = 0, int? limit = null, int? expectedVersion = null,
         CancellationToken cancellationToken = default)
     {
         WikiPageContract.ValidateSelector(projectId, pageId, slug);
-        if (view != "content")
-            throw new ArgumentException("view must be content.");
-
+        var selection = new WikiView(view, heading, headingIndex, offset, limit, expectedVersion);
+        selection.Validate(pageId);
         var page = await ReadDocumentAsync(projectId, pageId, slug, cancellationToken);
-        if (page.Content.Length > WikiPageContract.DefaultLimit)
-            throw new TaigaRequestException("Wiki content exceeds the supported view size.");
-        return new WikiReadDto
-        {
-            Id = page.Id,
-            Project = page.Project,
-            Slug = page.Slug,
-            Version = page.Version,
-            ContentHash = page.ContentHash,
-            Content = page.Content
-        };
+        return selection.Read(page, cancellationToken);
     }
 
     private async Task<WikiDocument> ReadDocumentAsync(

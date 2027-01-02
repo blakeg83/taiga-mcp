@@ -26,7 +26,7 @@ every signature and response shape.
 | User stories | List, read, create, update, schedule in a sprint, and set role-based story estimates |
 | Tasks | List, read, create, and update standalone or story-linked tasks, including blocking state |
 | Epics | List, read, create, update, and link/list/unlink existing stories |
-| Wiki | [Discover project pages and read original Markdown](docs/taiga_tools_reference.md#wiki-pages) by page ID or exact slug |
+| Wiki | [Discover project pages, inspect outlines and read selected Markdown sections](docs/taiga_tools_reference.md#wiki-pages) by page ID or exact slug |
 | Shared work-item tools | Resolve displayed references, add/read comments, read field-change history, and list/read/upload/download/update/delete attachments for issues, stories, tasks, and epics |
 
 The server acts with your Taiga account's permissions. It includes write and
