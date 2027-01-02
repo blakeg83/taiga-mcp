@@ -12,6 +12,10 @@ ASP.NET Core 8 shared framework (`Microsoft.AspNetCore.App`), including for
 STDIO because the HTTP companion package is part of the application.
 Self-contained publishing includes both frameworks on the target.
 
+For the optional backlog and story skills, see [wiki setup and usage](wiki_workflows.md).
+The server and skill folders can be updated independently. A skills-only update
+requires a compatible server to retrieve referenced documentation.
+
 ## Windows installer
 
 From the repository root, with PowerShell 7.3+, the SDK selected by

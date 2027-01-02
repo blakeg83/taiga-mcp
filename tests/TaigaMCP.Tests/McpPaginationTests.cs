@@ -19,6 +19,7 @@ public sealed partial class McpIntegrationTests
     [InlineData("list_points", "points")]
     [InlineData("list_project_roles", "roles")]
     [InlineData("list_sprints", "milestones")]
+    [InlineData("list_wiki_pages", "wiki")]
     [InlineData("list_work_item_attachments", "issues/attachments")]
     [InlineData("list_work_item_comments", "history/issue/42")]
     [InlineData("get_work_item_history", "history/issue/42")]

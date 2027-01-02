@@ -78,7 +78,9 @@ public sealed class HttpMcpIntegrationTests
             using var toolsDocument = ParseMcpJson(toolsBody);
             var tools = toolsDocument.RootElement.GetProperty("result").GetProperty("tools");
             var toolNames = tools.EnumerateArray().Select(tool => tool.GetProperty("name").GetString()).ToArray();
-            Assert.Equal(44, toolNames.Length);
+            Assert.Equal(46, toolNames.Length);
+            Assert.Contains("list_wiki_pages", toolNames);
+            Assert.Contains("get_wiki_page", toolNames);
             Assert.Equal(toolNames.Length, toolNames.Distinct(StringComparer.Ordinal).Count());
             Assert.Equal(1, toolNames.Count(name => name == "list_projects"));
 
@@ -120,6 +122,19 @@ public sealed class HttpMcpIntegrationTests
                 request => request.Method == "GET" &&
                            request.PathAndQuery.StartsWith("/api/v1/projects?", StringComparison.Ordinal) &&
                            request.Authorization == "Bearer integration-token");
+
+            using var wikiCall = await server.SendAsync(client, new
+            {
+                jsonrpc = "2.0",
+                id = 3,
+                method = "tools/call",
+                @params = new { name = "get_wiki_page", arguments = new { projectId = 123, pageId = 42 } }
+            }, sessionId);
+            Assert.Equal(HttpStatusCode.OK, wikiCall.StatusCode);
+            using var wikiBody = ParseMcpJson(await ReadAndAssertNoCredentialLeakageAsync(wikiCall));
+            var wikiText = wikiBody.RootElement.GetProperty("result").GetProperty("content")[0].GetProperty("text");
+            var page = JsonSerializer.Deserialize<JsonElement>(wikiText.GetString()!);
+            Assert.Equal(WikiFixtures.Markdown, page.GetProperty("content").GetString());
         }
         finally
         {

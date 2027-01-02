@@ -3,8 +3,8 @@
 ## Project layout
 
 The solution contains one `net8.0` executable at the repository root and one
-xUnit project in `tests/TaigaMCP.Tests`. The server currently exposes 44 tools;
-see the [tool reference](taiga_tools_reference.md#current-tool-contracts) for
+xUnit project in `tests/TaigaMCP.Tests`. The server currently exposes 46 tools.
+See the [tool reference](taiga_tools_reference.md#current-tool-contracts) for
 signatures and the [command inventory](taiga_command_inventory.md) for
 proposed extensions. The bundled `.agents/skills/` workflows are optional
 instructions for Codex and have no runtime dependency in the server.
