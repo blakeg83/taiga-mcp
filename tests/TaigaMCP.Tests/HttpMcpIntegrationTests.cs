@@ -78,7 +78,8 @@ public sealed class HttpMcpIntegrationTests
             using var toolsDocument = ParseMcpJson(toolsBody);
             var tools = toolsDocument.RootElement.GetProperty("result").GetProperty("tools");
             var toolNames = tools.EnumerateArray().Select(tool => tool.GetProperty("name").GetString()).ToArray();
-            Assert.Equal(46, toolNames.Length);
+            Assert.Equal(47, toolNames.Length);
+            Assert.Contains("create_wiki_page", toolNames);
             Assert.Contains("list_wiki_pages", toolNames);
             Assert.Contains("get_wiki_page", toolNames);
             Assert.Equal(toolNames.Length, toolNames.Distinct(StringComparer.Ordinal).Count());

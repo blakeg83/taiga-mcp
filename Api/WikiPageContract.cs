@@ -17,6 +17,16 @@ internal static class WikiPageContract
     public const int MaxResponseBytes = 16 * 1024 * 1024;
     public const int MaxDocumentLength = 1_048_576;
     public const int DefaultLimit = 16_384;
+    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+
+    public static void ValidateText(string text, string name)
+    {
+        InputValidation.Required(text, name);
+        if (text.Length > MaxDocumentLength)
+            throw new ArgumentException($"{name} exceeds the supported document size.");
+        try { StrictUtf8.GetByteCount(text); }
+        catch (EncoderFallbackException) { throw new ArgumentException($"{name} must contain valid Unicode."); }
+    }
 
     public static void ValidateSelector(int projectId, int? pageId, string? slug)
     {
@@ -26,7 +36,11 @@ internal static class WikiPageContract
         if (pageId.HasValue)
             InputValidation.Positive(pageId.Value, nameof(pageId));
         else
-            InputValidation.Required(slug, nameof(slug));
+        {
+            ValidateText(slug!, nameof(slug));
+            if (slug!.EnumerateRunes().Count() > 500)
+                throw new ArgumentException("slug must be at most 500 characters.");
+        }
     }
 
     public static WikiPageSummaryDto ReadSummary(JsonElement item, int projectId)

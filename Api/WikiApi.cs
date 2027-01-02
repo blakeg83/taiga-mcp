@@ -4,7 +4,7 @@ using TaigaMCP.Models;
 
 namespace TaigaMCP.Api;
 
-public sealed class WikiApi(TaigaTransport transport)
+public sealed partial class WikiApi(TaigaTransport transport)
 {
     internal async Task<TaigaPage<WikiPageSummaryDto>> ListPagesAsync(
         int projectId, int page = 1, CancellationToken cancellationToken = default)

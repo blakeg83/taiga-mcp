@@ -7,6 +7,33 @@ namespace TaigaMCP.Tests;
 public sealed partial class McpIntegrationTests
 {
     [Fact]
+    public Task ProductionServer_CreatesAndVerifiesWikiPageOnlyOnce()
+        => RunScenarioAsync(async (taiga, client, token) =>
+        {
+            taiga.WikiPageResponse = null;
+            var tool = Assert.Single(await client.ListToolsAsync(cancellationToken: token), t => t.Name == "create_wiki_page");
+            Assert.Contains("State-changing", tool.Description);
+            Assert.Equal(["projectId", "slug", "content"],
+                tool.JsonSchema.GetProperty("required").EnumerateArray().Select(v => v.GetString()));
+            var args = new Dictionary<string, object?>
+            {
+                ["projectId"] = 123, ["slug"] = "lab", ["content"] = WikiFixtures.Laboratory
+            };
+            var created = await client.CallToolAsync(tool.Name, args, cancellationToken: token);
+            Assert.False(created.IsError == true, GetText(created));
+            var receipt = JsonSerializer.Deserialize<JsonElement>(GetText(created));
+            Assert.Equal(42, receipt.GetProperty("id").GetInt32());
+            Assert.True(receipt.GetProperty("verified").GetBoolean());
+            Assert.False(receipt.TryGetProperty("content", out _));
+            var duplicate = await client.CallToolAsync(tool.Name, args, cancellationToken: token);
+            Assert.True(duplicate.IsError);
+            Assert.Contains("already exists", GetText(duplicate));
+            Assert.Single(taiga.Requests, r => r.Method == "POST" && r.PathAndQuery == WikiFixtures.Path);
+            Assert.Equal(WikiFixtures.Laboratory, JsonSerializer.Deserialize<JsonElement>(taiga.WikiPageResponse!)
+                .GetProperty("content").GetString());
+        });
+
+    [Fact]
     public Task ProductionServer_DesignReferenceSurvivesPublicationAndRename()
         => RunScenarioAsync(async (taiga, client, token) =>
         {

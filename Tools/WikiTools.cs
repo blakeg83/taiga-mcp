@@ -7,6 +7,16 @@ namespace TaigaMCP.Tools;
 [McpServerToolType]
 public sealed class WikiTools(WikiApi wiki)
 {
+    [McpServerTool(Name = "create_wiki_page", ReadOnly = false, Destructive = false, Idempotent = false)]
+    [Description("State-changing operation. Create one wiki page only with explicit authorization for this project, slug and Markdown. Ticket publication does not grant permission. Checks for an existing page and verifies the result by ID. Never repeat an uncertain creation automatically.")]
+    public Task<string> CreateWikiPage(
+        [Description("Positive internal project ID.")] int projectId,
+        [Description("Nonblank project-local slug for the new page, up to 500 characters.")] string slug,
+        [Description("Approved nonblank original Markdown for this new page.")] string content,
+        CancellationToken cancellationToken = default)
+        => ToolErrors.RunAsync(async () => ToolResponseJson.Serialize(
+            await wiki.CreatePageAsync(projectId, slug, content, cancellationToken)));
+
     [McpServerTool(Name = "list_wiki_pages")]
     [Description("List one page of wiki metadata in a selected project. Returns IDs and slugs without page bodies. Use get_wiki_page for original Markdown.")]
     public Task<string> ListWikiPages(

@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 
 namespace TaigaMCP.Tests;
@@ -5,6 +6,15 @@ namespace TaigaMCP.Tests;
 internal static class WikiFixtures
 {
     public const string Path = "/api/v1/wiki";
+    public const string BySlug = Path + "/by_slug";
+    public const string Missing = """{"_error_message":"No WikiPage matches the given query."}""";
+
+    public static HttpResponseMessage Json(string body, HttpStatusCode status = HttpStatusCode.OK)
+    {
+        var response = AuthenticationTests.Json(body);
+        response.StatusCode = status;
+        return response;
+    }
     public const string Fuel = "## D66 — Intervention\r\nReduce stored fuel only in a new branch.\r\n\r\n";
     public const string Observation = "## D67 — Observation\r\nObservation cannot alter simulation state.  \r\n" +
         "### Checks\n- [Read state](#state)\r\n\r\n| Before | After |\n| --- | --- |\n| ① | ① |\n\n" +
