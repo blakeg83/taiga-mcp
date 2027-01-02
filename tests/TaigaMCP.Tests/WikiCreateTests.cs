@@ -96,12 +96,17 @@ public sealed class WikiCreateTests
     [InlineData(HttpStatusCode.NotFound, """{"_error_message":"private"}""")]
     [InlineData(HttpStatusCode.NotFound, """{"_error_message":"No Project matches the given query."}""")]
     [InlineData(HttpStatusCode.NotFound, """{"detail":"Not found."}""")]
+    [InlineData(HttpStatusCode.NotFound, """{"_error_type":"taiga.base.exceptions.NotFound"}""")]
+    [InlineData(HttpStatusCode.NotFound, """{"_error_type":"taiga.base.exceptions.NotFound","_error_message":"Not found."}""")]
+    [InlineData(HttpStatusCode.NotFound, """{"_error_type":"taiga.base.exceptions.NotFound","_error_message":"Not found"}""")]
     [InlineData(HttpStatusCode.NotFound, """{"_error_type":"taiga.base.exceptions.NotFound","_error_message":false}""")]
     [InlineData(HttpStatusCode.NotFound, """{"_error_type":"taiga.base.exceptions.NotFound","_error_message":"private"}""")]
     [InlineData(HttpStatusCode.NotFound, """{"_error_message":"private","_error_message":"No WikiPage matches the given query."}""")]
     public async Task UncertainOrForbiddenLookupNeverCreates(HttpStatusCode status, string body)
     {
-        var handler = new FakeHttpMessageHandler().AddJsonRoute(HttpMethod.Get, WikiFixtures.BySlug, body, status);
+        var handler = new FakeHttpMessageHandler()
+            .AddJsonRoute(HttpMethod.Get, WikiFixtures.BySlug, body, status)
+            .AddJsonRoute(HttpMethod.Post, WikiFixtures.Path, "{}", HttpStatusCode.Forbidden);
         using var fixture = TaigaTestClient.Create(handler);
         var error = await Assert.ThrowsAsync<McpException>(() =>
             new WikiTools(new WikiApi(fixture.Transport)).CreateWikiPage(123, "roadmap", "new text"));
@@ -132,9 +137,9 @@ public sealed class WikiCreateTests
     }
 
     [Theory]
-    [InlineData("""{"_error_type":"taiga.base.exceptions.NotFound"}""")]
-    [InlineData("""{"_error_type":"taiga.base.exceptions.NotFound","_error_message":"Not found."}""")]
-    public async Task TypedTaigaNotFoundResponseAllowsCreation(string missing)
+    [InlineData(WikiFixtures.Missing)]
+    [InlineData("""{"_error_type":"taiga.base.exceptions.NotFound","_error_message":"No WikiPage matches the given query."}""")]
+    public async Task WikiPageSpecificNotFoundResponseAllowsCreation(string missing)
     {
         var handler = new FakeHttpMessageHandler()
             .AddJsonRoute(HttpMethod.Get, WikiFixtures.BySlug, missing, HttpStatusCode.NotFound)

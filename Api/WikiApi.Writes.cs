@@ -51,7 +51,8 @@ public sealed partial class WikiApi
         {
             var expectedStatus = original is null ? HttpStatusCode.Created : HttpStatusCode.OK;
             using var result = await transport.ReadWithHeadersAsync(
-                request, cancellationToken, WikiPageContract.MaxResponseBytes, expectedStatus);
+                request, cancellationToken, WikiPageContract.MaxResponseBytes, expectedStatus,
+                versionedWrite: original is not null);
             written = WikiPageContract.ReadDocument(result.Document.RootElement, projectId, original?.Id, slug);
             if (original is not null && written.Version != (long)original.Version + 1)
                 throw new TaigaRequestException("Wiki update returned an unexpected version.");

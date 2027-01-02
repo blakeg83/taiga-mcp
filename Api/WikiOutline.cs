@@ -51,15 +51,23 @@ internal static class WikiOutline
             // The block span starts at the marker/text, after optional Markdown indentation.
             var start = heading.Span.Start;
             while (start > 0 && source[start - 1] is ' ' or '\t') start--;
-            var title = heading.Inline is { Span.Length: > 0 } inline
-                ? source.Substring(inline.Span.Start, inline.Span.Length)
-                : string.Empty;
             var entry = new WikiHeading(headings.Count + 1, heading.Level,
-                parents.TryPeek(out var parent) ? parent.Index : null, title, start);
+                parents.TryPeek(out var parent) ? parent.Index : null, ReadTitle(source, heading), start);
             headings.Add(entry);
             parents.Push(entry);
         }
         return headings;
+    }
+
+    private static string ReadTitle(string source, HeadingBlock heading)
+    {
+        if (heading.IsSetext)
+            return heading.Inline is { } inline ? source.Substring(inline.Span.Start, inline.Span.Length) : string.Empty;
+
+        // A tab after the ATX marker can make Markdig's inline span point into
+        // an earlier section. The block span already excludes closing hashes.
+        return source.AsSpan(heading.Span.Start + heading.Level, heading.Span.Length - heading.Level)
+            .Trim(" \t").ToString();
     }
 
     public static (WikiHeading Heading, int End) Resolve(
