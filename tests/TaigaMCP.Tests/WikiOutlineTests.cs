@@ -6,6 +6,29 @@ namespace TaigaMCP.Tests;
 public sealed class WikiOutlineTests
 {
     [Fact]
+    public void TabSeparatedAtxTitleDoesNotIncludeTextFromAnotherSection()
+    {
+        const string section = "  ##\tD67 **Observe** ###\r\nbody\r\n";
+        const string source = "# Private notes\n## D66\nother\n" + section + "## Next";
+        var headings = WikiOutline.Parse(source, default);
+        Assert.Equal("D67 **Observe**", headings[2].Title);
+        var (heading, end) = WikiOutline.Resolve(headings, source.Length, "D67 **Observe**", null);
+        Assert.Equal(section, source[heading.Start..end]);
+    }
+
+    [Fact]
+    public void SetextSectionStartsAfterPrecedingLinkDefinitions()
+    {
+        const string first = "# D66\r\n[details][d]\r\n\r\n[d]: https://example.org/d66\r\n";
+        const string second = "D67\r\n===\r\nbody";
+        const string source = first + second;
+        var headings = WikiOutline.Parse(source, default);
+        var (heading, end) = WikiOutline.Resolve(headings, source.Length, null, 1);
+        Assert.Equal(first, source[heading.Start..end]);
+        Assert.Equal(second, source[headings[1].Start..]);
+    }
+
+    [Fact]
     public void ExactSectionIncludesSubheadingsAndStopsBeforePeerIndentation()
     {
         const string section = "  ## D67\r\nbody  \n#### Child\nno changes\n\n";
