@@ -165,7 +165,8 @@ public sealed class TaigaTransport(IHttpClientFactory clients, AuthClient auth)
         CancellationToken cancellationToken = default,
         int? maxResponseBytes = null,
         HttpStatusCode? expectedStatus = null,
-        Func<JsonElement, bool>? confirmsAbsence = null)
+        Func<JsonElement, bool>? confirmsAbsence = null,
+        bool versionedWrite = false)
     {
         var write = request.Method != HttpMethod.Get;
         var applied = false;
@@ -176,7 +177,7 @@ public sealed class TaigaTransport(IHttpClientFactory clients, AuthClient auth)
                 ? absolute
                 : new Uri(http.BaseAddress ?? new Uri("http://localhost/"), request.RequestUri ?? new Uri("", UriKind.Relative));
             using var response = await auth.SendAsync(http, request, cancellationToken);
-            await EnsureSuccessAsync(response, cancellationToken, write ? null : confirmsAbsence);
+            await EnsureSuccessAsync(response, cancellationToken, write ? null : confirmsAbsence, versionedWrite);
             applied = write;
             if (expectedStatus.HasValue && response.StatusCode != expectedStatus)
                 throw new TaigaRequestException($"Taiga returned unexpected HTTP {(int)response.StatusCode}.", response.StatusCode);
@@ -336,9 +337,19 @@ public sealed class TaigaTransport(IHttpClientFactory clients, AuthClient auth)
     }
 
     internal static async Task EnsureSuccessAsync(
-        HttpResponseMessage response, CancellationToken cancellationToken, Func<JsonElement, bool>? confirmsAbsence = null)
+        HttpResponseMessage response, CancellationToken cancellationToken, Func<JsonElement, bool>? confirmsAbsence = null,
+        bool versionedWrite = false)
     {
         if (response.IsSuccessStatusCode) return;
+        // These statuses establish rejection even if reading the error body would fail.
+        if (versionedWrite && response.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.PreconditionFailed)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new TaigaRequestException($"Taiga HTTP {(int)response.StatusCode}: conflict.", response.StatusCode)
+            {
+                IsVersionConflict = true
+            };
+        }
         // Bound bytes read, and never echo arbitrary upstream text (which can contain secrets).
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
         var bytes = new byte[4096];
@@ -396,8 +407,7 @@ public sealed class TaigaTransport(IHttpClientFactory clients, AuthClient auth)
             (details.Count == 0 ? "." : $" ({string.Join("; ", details)})."), response.StatusCode, isDuplicateRelationship)
         {
             IsMissingResource = missing,
-            IsVersionConflict = response.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.PreconditionFailed ||
-                (response.StatusCode == HttpStatusCode.BadRequest && versionRejected)
+            IsVersionConflict = versionedWrite && response.StatusCode == HttpStatusCode.BadRequest && versionRejected
         };
     }
 

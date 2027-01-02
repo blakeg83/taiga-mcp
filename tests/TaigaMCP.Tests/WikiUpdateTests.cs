@@ -18,6 +18,50 @@ public sealed class WikiUpdateTests
     private static string Hash(string source) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(source)));
 
     [Theory]
+    [InlineData(HttpStatusCode.Conflict)]
+    [InlineData(HttpStatusCode.PreconditionFailed)]
+    public async Task ReceivedConflictRemainsDefinitiveWhenItsBodyCannotBeRead(HttpStatusCode status)
+    {
+        var handler = WikiFixtures.Get(WikiFixtures.Page(Original))
+            .AddRoute(HttpMethod.Patch, PageRoute, _ => new HttpResponseMessage(status)
+            {
+                Content = new StreamContent(new InterruptedStream())
+            });
+        using var fixture = TaigaTestClient.Create(handler);
+        var error = await Assert.ThrowsAsync<TaigaRequestException>(() => WikiFixtures.Editable(fixture.Transport)
+            .UpdatePageAsync(123, 42, 12, Hash(Original), Old, Replacement));
+        Assert.Equal(status, error.StatusCode);
+        Assert.Contains("Wiki conflict", error.Message);
+        Assert.DoesNotContain("private", error.Message);
+        Assert.Equal([HttpMethod.Get, HttpMethod.Patch], handler.Requests.Skip(1).Select(r => r.Method));
+    }
+
+    private sealed class InterruptedStream : MemoryStream
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+            => throw new IOException("private");
+    }
+
+    [Fact]
+    public async Task FailedReauthenticationAfter401DoesNotReportAConflictWithThePage()
+    {
+        var logins = 0;
+        var handler = WikiFixtures.Get(WikiFixtures.Page(Original))
+            .AddRoute(HttpMethod.Post, "/api/v1/auth", _ => ++logins == 1
+                ? WikiFixtures.Json("""{"auth_token":"synthetic"}""")
+                : WikiFixtures.Json("""{"version":["private"]}""", HttpStatusCode.BadRequest))
+            .AddJsonRoute(HttpMethod.Patch, PageRoute, "{}", HttpStatusCode.Unauthorized);
+        using var fixture = TaigaTestClient.Create(handler);
+        var error = await Assert.ThrowsAsync<TaigaRequestException>(() => WikiFixtures.Editable(fixture.Transport)
+            .UpdatePageAsync(123, 42, 12, Hash(Original), Old, Replacement));
+        Assert.Equal(HttpStatusCode.BadRequest, error.StatusCode);
+        Assert.DoesNotContain("Wiki conflict", error.Message);
+        Assert.DoesNotContain("private", error.Message);
+        Assert.Equal(2, logins);
+        Assert.Single(handler.Requests, request => request.Method == HttpMethod.Patch);
+    }
+
+    [Theory]
     [InlineData(HttpStatusCode.BadRequest)]
     [InlineData(HttpStatusCode.Conflict)]
     [InlineData(HttpStatusCode.PreconditionFailed)]
