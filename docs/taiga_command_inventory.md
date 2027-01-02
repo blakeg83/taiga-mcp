@@ -1,7 +1,7 @@
 # Taiga command inventory
 
-Reviewed October 26, 2026 against repository source and the implemented tool
-reference. This inventory includes the 44 commands already
+Reviewed against repository source and the implemented tool
+reference. This inventory includes the 46 commands already
 implemented by the repository and the larger command set that remains planned;
 it does not imply that planned commands are deployed.
 
@@ -16,7 +16,7 @@ from this checkout, so this inventory links to the maintained reference instead.
 
 - **Tickets** means user stories and tasks here. Taiga exposes issues, epics, user stories, and tasks as separate resources; command names preserve those distinctions.
 - **Existing** means exposed by this repository today. **Extend** means an existing command needs broader behavior. **New** means a proposed command. Parameters below describe the intended interface, not exact current signatures. The exact current signatures and JSON shapes are in the [implemented tool reference](taiga_tools_reference.md).
-- **Delivered subset** identifies an exposed command whose selected behavior is implemented; broader fields or related operations can still remain planned. **New** rows are unimplemented and excluded from the 44-tool count.
+- **Delivered subset** identifies an exposed command whose selected behavior is implemented. Broader fields or related operations can still be planned. **New** rows are unimplemented and excluded from the 46-tool count.
 - Shared commands take `kind = issue | epic | user_story | task` and an internal numeric `id`. A displayed `#ref` must first be resolved within its project.
 - The broader list design calls for pagination, supported filters, ordering, and an explicit choice to include completed work. Current commands request one upstream page per call. `list_issues` and `list_user_stories` return arrays by default and offer `includePageInfo=true`; task/epic lists, membership/sprint lists, project point/role lists, story/task/epic status lists, epic relationship lists, and shared comment/history reads always return `{ items, page, total, next_page, has_more }`. Other project and issue metadata lists retain arrays. Unknown page metadata remains explicit null; null resource fields are omitted.
 - Updates should distinguish omitted fields from explicit clearing, use Taiga's version checks where required, and report conflicts. Closing and reopening mean selecting a project status; status names must not be hardcoded.
@@ -38,6 +38,15 @@ from this checkout, so this inventory links to the maintained reference instead.
 | `get_work_item_filters` | New | `projectId, kind, filters?`; use `filters_data` to return available filter choices and counts where supplied by Taiga. |
 
 API basis: [Taiga REST API: projects, users, memberships, roles, and resource lookups](https://docs.taiga.io/api.html).
+
+## Project wiki
+
+| Command | Coverage | Basic inputs and behavior |
+| --- | --- | --- |
+| `list_wiki_pages` | Existing | `projectId, page?` returns one page of compact wiki metadata. |
+| `get_wiki_page` | Existing | `projectId` and either `pageId` or `slug` retrieve versioned original Markdown and a complete-page hash. |
+
+See the [wiki contract](taiga_tools_reference.md#wiki-pages) and [WikiTools.cs](../Tools/WikiTools.cs).
 
 ## Issues: intake, triage, and resolution
 
@@ -221,7 +230,7 @@ API basis: [status administration](https://github.com/taigaio/taiga-doc/blob/mai
 
 ## Repository coverage notes
 
-- The current 44 tool names are implemented across [IssueTools.cs](../Tools/IssueTools.cs), [UserStoryTools.cs](../Tools/UserStoryTools.cs), [TaskTools.cs](../Tools/TaskTools.cs), [EpicTools.cs](../Tools/EpicTools.cs), [SprintTools.cs](../Tools/SprintTools.cs), [WorkItemCommentTools.cs](../Tools/WorkItemCommentTools.cs), [WorkItemHistoryTools.cs](../Tools/WorkItemHistoryTools.cs), [WorkItemResolverTools.cs](../Tools/WorkItemResolverTools.cs), [WorkItemAttachmentTools.cs](../Tools/WorkItemAttachmentTools.cs), [ProjectTools.cs](../Tools/ProjectTools.cs), and [UserTools.cs](../Tools/UserTools.cs).
+- The current 46 tool names are implemented across [IssueTools.cs](../Tools/IssueTools.cs), [UserStoryTools.cs](../Tools/UserStoryTools.cs), [TaskTools.cs](../Tools/TaskTools.cs), [EpicTools.cs](../Tools/EpicTools.cs), [SprintTools.cs](../Tools/SprintTools.cs), [WikiTools.cs](../Tools/WikiTools.cs), [WorkItemCommentTools.cs](../Tools/WorkItemCommentTools.cs), [WorkItemHistoryTools.cs](../Tools/WorkItemHistoryTools.cs), [WorkItemResolverTools.cs](../Tools/WorkItemResolverTools.cs), [WorkItemAttachmentTools.cs](../Tools/WorkItemAttachmentTools.cs), [ProjectTools.cs](../Tools/ProjectTools.cs), and [UserTools.cs](../Tools/UserTools.cs).
 - [IssueApi.cs](../Api/IssueApi.cs) defaults to open issues; explicit statuses or includeClosed can retrieve closed work, and includePageInfo opts into page metadata. Issue detail still exposes a bounded field subset. [UserStoryApi.cs](../Api/UserStoryApi.cs) and [UserStoryTools.cs](../Tools/UserStoryTools.cs) deliver core list/detail/create/update behavior plus native estimate reads and safe role-to-point estimate writes; ordering, swimlane, and epic filters remain planned.
 - [IssueUpdateDto.cs](../Models/IssueUpdateDto.cs) uses a presence-aware PATCH representation: ordinary nulls are omitted, while the delivered issue update contract can explicitly clear `assigned_to`; create serialization still omits nulls.
 - Task list/detail/create/update, epic list/detail/create/update/link/list/unlink, epic status discovery, shared comment submission, visible shared comment reads, bounded shared history reads, one-page attachment listing, single-attachment detail inspection, streamed attachment upload, bounded attachment download, partial attachment metadata update, and single-attachment deletion for epics, user stories, tasks, and issues are implemented. Comment revision/edit/delete/restore, attachment bulk reorder/file replacement, custom fields, and broader planning/admin operations remain later inventory work.

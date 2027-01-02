@@ -42,6 +42,8 @@ public sealed class FakeTaigaHttpServer : IAsyncDisposable
     public sealed record PageResponse(string Path, string Body, IReadOnlyDictionary<string, string>? Headers);
     public PageResponse? PageOverride { get; set; }
 
+    public string WikiPageResponse { get; set; } = WikiFixtures.Page();
+
     public HttpStatusCode ProjectsStatusCode { get; set; } = HttpStatusCode.OK;
 
     public HttpStatusCode MembershipStatusCode { get; set; } = HttpStatusCode.OK;
@@ -207,6 +209,12 @@ public sealed class FakeTaigaHttpServer : IAsyncDisposable
             body));
 
         var path = request.Url?.AbsolutePath ?? string.Empty;
+        if (request.HttpMethod == "GET" && path is "/api/v1/wiki/42" or "/api/v1/wiki/by_slug")
+        {
+            await RespondAsync(context.Response, HttpStatusCode.OK, WikiPageResponse);
+            return;
+        }
+
         if (request.HttpMethod == "GET" && PageOverride is { } page && path == page.Path &&
             request.QueryString["page"] is not null)
         {

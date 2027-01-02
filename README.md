@@ -12,8 +12,8 @@ New to Taiga? Visit the [Taiga homepage](https://taiga.io/) or browse its
 [docker build](https://github.com/taigaio/taiga-docker).
 
 Use it to triage issues, plan epics and user stories, manage tasks and sprints,
-assign work, set native story estimates, read history, post comments, and
-upload or download attachments. The server exposes **44 tools**; the
+assign work, set native story estimates, read history, post comments,
+read wiki pages, and transfer attachments. The server exposes **46 tools**. The
 [tool reference](docs/taiga_tools_reference.md#current-tool-contracts) lists
 every signature and response shape.
 
@@ -26,6 +26,7 @@ every signature and response shape.
 | User stories | List, read, create, update, schedule in a sprint, and set role-based story estimates |
 | Tasks | List, read, create, and update standalone or story-linked tasks, including blocking state |
 | Epics | List, read, create, update, and link/list/unlink existing stories |
+| Wiki | [Discover project pages and read original Markdown](docs/taiga_tools_reference.md#wiki-pages) by page ID or exact slug |
 | Shared work-item tools | Resolve displayed references, add/read comments, read field-change history, and list/read/upload/download/update/delete attachments for issues, stories, tasks, and epics |
 
 The server acts with your Taiga account's permissions. It includes write and

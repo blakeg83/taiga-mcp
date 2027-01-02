@@ -160,7 +160,9 @@ public sealed class TaigaTransport(IHttpClientFactory clients, AuthClient auth)
 
     internal async Task<TaigaReadResult> ReadWithHeadersAsync(
         HttpRequestMessage request,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? maxResponseBytes = null,
+        HttpStatusCode? expectedStatus = null)
     {
         var write = request.Method != HttpMethod.Get;
         var applied = false;
@@ -173,8 +175,8 @@ public sealed class TaigaTransport(IHttpClientFactory clients, AuthClient auth)
             using var response = await auth.SendAsync(http, request, cancellationToken);
             await EnsureSuccessAsync(response, cancellationToken);
             applied = write;
-            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-            var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+            if (expectedStatus.HasValue && response.StatusCode != expectedStatus)
+                throw new TaigaRequestException($"Taiga returned unexpected HTTP {(int)response.StatusCode}.", response.StatusCode);
             var headers = response.Headers
                 .Concat(response.Content.Headers)
                 .GroupBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)
@@ -182,6 +184,10 @@ public sealed class TaigaTransport(IHttpClientFactory clients, AuthClient auth)
                     group => group.Key,
                     group => group.SelectMany(pair => pair.Value).ToArray(),
                     StringComparer.OrdinalIgnoreCase);
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            var document = maxResponseBytes.HasValue
+                ? await ReadBoundedJsonAsync(stream, response.Content.Headers.ContentLength, maxResponseBytes.Value, cancellationToken)
+                : await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
             return new TaigaReadResult(document, headers, requestUri);
         }
         catch (OperationCanceledException exception) when (IsHttpTimeout(exception, cancellationToken))
@@ -208,6 +214,30 @@ public sealed class TaigaTransport(IHttpClientFactory clients, AuthClient auth)
                 ? "Taiga transport failure; the write may already have applied. Read the entity before retrying."
                 : "Taiga transport failure.");
         }
+    }
+
+    private static async Task<JsonDocument> ReadBoundedJsonAsync(
+        Stream stream, long? declaredLength, int maximum, CancellationToken cancellationToken)
+    {
+        if (declaredLength > maximum)
+            throw new TaigaRequestException("Taiga response exceeds the supported size.");
+
+        // Enforce the limit even for chunked responses and never parse a truncated prefix.
+        using var body = new MemoryStream();
+        var buffer = new byte[16 * 1024];
+        while (true)
+        {
+            var count = await stream.ReadAsync(buffer.AsMemory(0, Math.Min(buffer.Length, maximum - (int)body.Length + 1)), cancellationToken);
+            if (count == 0) break;
+            if (body.Length + count > maximum)
+                throw new TaigaRequestException("Taiga response exceeds the supported size.");
+            body.Write(buffer, 0, count);
+        }
+
+        if (declaredLength.HasValue && body.Length != declaredLength)
+            throw new TaigaRequestException("Taiga returned an incomplete response.");
+        cancellationToken.ThrowIfCancellationRequested();
+        return JsonDocument.Parse(body.GetBuffer().AsMemory(0, (int)body.Length));
     }
 
     private static bool IsHttpTimeout(OperationCanceledException exception, CancellationToken cancellationToken)

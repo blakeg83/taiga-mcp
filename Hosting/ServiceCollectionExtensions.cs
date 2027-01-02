@@ -58,6 +58,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<TaskApi>();
         services.AddSingleton<EpicApi>();
         services.AddSingleton<SprintApi>();
+        services.AddSingleton<WikiApi>();
         services.AddSingleton<WorkItemResolverApi>();
         services.AddSingleton<WorkItemHistoryApi>();
         services.AddSingleton<WorkItemAttachmentApi>();
